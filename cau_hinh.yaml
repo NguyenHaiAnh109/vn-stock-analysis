@@ -1,0 +1,170 @@
+# ==============================================================================
+# CẤU HÌNH THU THẬP DỮ LIỆU CHỨNG KHOÁN VIỆT NAM (CRAWLER ISOLATED CONFIG)
+# ==============================================================================
+project:
+  name: "Vietnam Stock Market Data Crawler"
+  subject: "Standalone API Data Collector for Stock Price, Profile & Market Index"
+
+collection_period:
+  start_date: "2016-01-01"
+  end_date: "2025-12-31"
+
+exchanges:
+  - "HOSE"
+  - "HNX"
+
+indices:
+  - code: "VNINDEX"
+    exchange: "HOSE"
+    name: "VN-Index"
+  - code: "HNXINDEX"
+    exchange: "HNX"
+    name: "HNX-Index"
+
+target_stock_count: 105
+max_stock_count: 120
+
+tickers:
+  # --- NHÓM VN30 & CỔ PHIẾU LỚN HOSE (TÀI CHÍNH, BẤT ĐỘNG SẢN, CÔNG NGHỆ, BÁN LẺ, TIÊU DÙNG) ---
+  - "FPT"
+  - "HPG"
+  - "ACB"
+  - "VNM"
+  - "VCB"
+  - "SSI"
+  - "MWG"
+  - "MSN"
+  - "VIC"
+  - "VHM"
+  - "VRE"
+  - "STB"
+  - "MBB"
+  - "TCB"
+  - "VPB"
+  - "TPB"
+  - "HDB"
+  - "CTG"
+  - "BID"
+  - "GAS"
+  - "PLX"
+  - "POW"
+  - "VJC"
+  - "SAB"
+  - "GVR"
+  - "BVH"
+  - "BCM"
+  - "VIB"
+  - "SHB"
+  # --- NHÓM CHỨNG KHOÁN & TÀI CHÍNH KHÁC ---
+  - "VND"
+  - "HCM"
+  - "VCI"
+  - "CTS"
+  - "AGR"
+  # --- NHÓM NGUYÊN VẬT LIỆU, THÉP & HÓA CHẤT (BASIC MATERIALS) ---
+  - "DGC"
+  - "DCM"
+  - "DPM"
+  - "HSG"
+  - "NKG"
+  - "CSV"
+  - "BFC"
+  - "LAS"
+  # --- NHÓM NĂNG LƯỢNG & DẦU KHÍ (OIL & GAS) ---
+  - "PVD"
+  - "PVT"
+  - "CNG"
+  # --- NHÓM CÔNG NGHIỆP, XÂY DỰNG & VẬN TẢI (INDUSTRIALS) ---
+  - "REE"
+  - "GEX"
+  - "PC1"
+  - "CII"
+  - "HHV"
+  - "CTD"
+  - "HBC"
+  - "HAH"
+  - "VOS"
+  - "GMD"
+  - "VSC"
+  - "CTR"
+  - "TV2"
+  # --- NHÓM BẤT ĐỘNG SẢN & KHU CÔNG NGHIỆP ---
+  - "KBC"
+  - "DXG"
+  - "DIG"
+  - "NLG"
+  - "KDH"
+  - "PDR"
+  - "SZC"
+  - "PHR"
+  - "DPR"
+  - "HDG"
+  # --- NHÓM HÀNG TIÊU DÙNG & NÔNG NGHIỆP, THỦY SẢN (CONSUMER GOODS) ---
+  - "VHC"
+  - "ANV"
+  - "PAN"
+  - "DBC"
+  - "SBT"
+  - "KDC"
+  - "TCM"
+  # --- NHÓM DỊCH VỤ TIÊU DÙNG & BÁN LẺ (CONSUMER SERVICES) ---
+  - "PNJ"
+  - "FRT"
+  - "DGW"
+  # --- NHÓM DỊCH VỤ CÔNG CỘNG (UTILITIES) ---
+  - "NT2"
+  - "PPC"
+  - "VSH"
+  - "GEG"
+  - "BWE"
+  - "TDM"
+  # --- NHÓM Y TẾ & DƯỢC PHẨM (HEALTH CARE) ---
+  - "DHG"
+  - "IMP"
+  - "DMC"
+  - "TRA"
+  # --- CÁC CỔ PHIẾU ĐẠI DIỆN SÀN HNX (HNX30 & CÁC NGÀNH NỔI BẬT TRÊN HNX) ---
+  - "SHS"
+  - "MBS"
+  - "BVS"
+  - "PVS"
+  - "PVC"
+  - "PVB"
+  - "IDC"
+  - "CEO"
+  - "HUT"
+  - "TNG"
+  - "VCS"
+  - "DTD"
+  - "CAP"
+  - "TVD"
+  - "NBC"
+  - "TC6"
+  - "VGS"
+  - "NVB"
+  - "BAB"
+  - "SLS"
+  - "IDV"
+  - "HLD"
+  - "L14"
+
+request:
+  timeout: 30
+  retry_count: 3
+  delay_seconds: 0.6
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+endpoints:
+  ssi_stock_chart: "https://iboard-api.ssi.com.vn/statistics/charts/history"
+  ssi_index_chart: "https://iboard-api.ssi.com.vn/statistics/charts/history"
+  vndirect_stocks: "https://api-finfo.vndirect.com.vn/v4/stocks"
+  vndirect_industry: "https://api-finfo.vndirect.com.vn/v4/industry_classification"
+  dnse_stock_chart: "https://services.entrade.com.vn/chart-api/v2/ohlcs/stock"
+
+# Đường dẫn lưu trữ: Tất cả đều nằm cục bộ bên trong thư mục Craw/
+paths:
+  raw_dir: "data/raw"
+  raw_stock_dir: "data/raw/source_a_stock_price"
+  raw_profile_dir: "data/raw/source_b_company_profile"
+  raw_index_dir: "data/raw/source_c_market_index"
+  summary_json: "data/crawl_summary.json"

@@ -1,0 +1,22 @@
+{
+  "status": "success",
+  "timestamp": "2026-11-27T19:27:20.564244",
+  "mode": "pilot",
+  "tickers_count": 5,
+  "period": {
+    "start_date": "2020-01-01",
+    "end_date": "2025-12-31"
+  },
+  "records": {
+    "stock_price_records": 12483,
+    "company_profile_records": 806,
+    "market_index_records": 4974
+  },
+  "storage_mb": {
+    "stock_price_mb": 20.97,
+    "company_profile_mb": 0.96,
+    "market_index_mb": 0.57,
+    "total_raw_mb": 22.5
+  },
+  "storage_location": "/home/nguyenhaianh/Desktop/Craw/data/raw"
+}
