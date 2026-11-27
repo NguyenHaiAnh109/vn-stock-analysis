@@ -1,5 +1,5 @@
 ## Craw hoàn toàn nhất quán và dữ liệu thô
-
+asdasdfSDfzskdgzsdgsdg
 Đứng từ thư mục gốc dự án hoặc `Craw/` để chạy:
 Tạo môi trưởng ảo và chạy để tải thư viện cần
 `pip install -r ./requirements.txt` 
