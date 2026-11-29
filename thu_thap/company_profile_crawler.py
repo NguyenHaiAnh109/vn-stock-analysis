@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from .data_source import DataSource
+from .exceptions import APIResponseError
 
 logger = logging.getLogger(__name__)
 
@@ -58,34 +59,29 @@ class CompanyProfileCrawler(DataSource):
             tuple: (danh_sách_cổ_phiếu, danh_sách_phân_ngành_icb)
         """
         floor_str = ",".join(floors or ["HOSE", "HNX"])
-        all_stocks: list[dict[str, Any]] = []
-        current_page = 1
+        stocks = self._fetch_pages(
+            self._base_url, {"q": f"type:STOCK~floor:{floor_str}", "size": page_size}
+        )
+        industry = self._fetch_pages(self._industry_url, {"size": 250})
+        return stocks, industry
+
+    def _fetch_pages(self, url: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        page = 1
         total_pages = 1
-
-        logger.info("Đang tải danh sách cổ phiếu từ VNDIRECT Finfo (sàn: %s)...", floor_str)
-
-        while current_page <= total_pages:
-            params = {
-                "q": f"type:STOCK~floor:{floor_str}",
-                "size": page_size,
-                "page": current_page,
-            }
-            resp = self.request_with_retry(self._base_url, params=params)
-            payload = resp.json()
-            items = payload.get("data") or []
-            all_stocks.extend(items)
-
+        records: list[dict[str, Any]] = []
+        while page <= total_pages:
+            payload = self.request_with_retry(url, params={**params, "page": page}).json()
+            items = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(items, list) or not items or not all(
+                isinstance(item, dict) for item in items
+            ):
+                raise APIResponseError(f"Trang {page} trả về dữ liệu thiếu tại {url}")
             total_pages = payload.get("totalPages", 1)
-            logger.info("Đã tải trang %d/%d (lấy được %d mã)", current_page, total_pages, len(all_stocks))
-            current_page += 1
-
-        logger.info("Đang tải danh mục phân ngành ICB từ VNDIRECT...")
-        icb_params = {"size": 250, "page": 1}
-        resp_icb = self.request_with_retry(self._industry_url, params=icb_params)
-        icb_items = resp_icb.json().get("data") or []
-        logger.info("Đã tải %d danh mục phân loại ngành ICB.", len(icb_items))
-
-        return all_stocks, icb_items
+            if type(total_pages) is not int or total_pages < page:
+                raise APIResponseError(f"Số trang không hợp lệ tại {url}")
+            records.extend(items)
+            page += 1
+        return records
 
     def to_dataframe(
         self,
@@ -111,11 +107,11 @@ class CompanyProfileCrawler(DataSource):
 
         for cat in icb_categories:
             lvl = str(cat.get("industryLevel", "")).strip()
-            v_name = cat.get("vietnameseName", "").strip()
-            e_name = cat.get("englishName", "").strip()
+            v_name = (cat.get("vietnameseName") or "").strip()
+            e_name = (cat.get("englishName") or "").strip()
             label = f"{e_name} ({v_name})" if v_name else e_name
 
-            code_list = [c.strip().upper() for c in cat.get("codeList", "").split(",") if c.strip()]
+            code_list = [c.strip().upper() for c in (cat.get("codeList") or "").split(",") if c.strip()]
             for ticker in code_list:
                 if lvl == "1":
                     ticker_to_sector[ticker] = label
@@ -148,6 +144,8 @@ class CompanyProfileCrawler(DataSource):
                 "retrieved_at": retrieval_time,
             })
 
+        if not rows:
+            raise APIResponseError("Danh sách hồ sơ không có mã hợp lệ")
         df = pd.DataFrame(rows)
         # Loại bỏ trùng mã cổ phiếu nếu có trong phản hồi phân trang
         df = df.drop_duplicates(subset=["ticker"], keep="first").reset_index(drop=True)
@@ -157,7 +155,7 @@ class CompanyProfileCrawler(DataSource):
 
     def crawl_and_save(
         self,
-        raw_dir: Path | str = "data/raw/source_b_company_profile",
+        raw_dir: Path | str = "data/crawl_cache/source_b_company_profile",
         force_reload: bool = False,
     ) -> pd.DataFrame:
         """
@@ -170,22 +168,15 @@ class CompanyProfileCrawler(DataSource):
         Returns:
             pd.DataFrame: Bảng hồ sơ doanh nghiệp.
         """
-        p_stocks = Path(raw_dir) / "stocks_finfo_raw.json"
-        p_icb = Path(raw_dir) / "industry_classification_raw.json"
+        import json
 
-        if p_stocks.exists() and p_icb.exists() and not force_reload:
-            logger.info("Đọc lại hồ sơ doanh nghiệp từ checkpoint JSON thô: %s, %s", p_stocks, p_icb)
-            import json
-            with open(p_stocks, "r", encoding="utf-8") as f:
-                stocks = json.load(f)
-            with open(p_icb, "r", encoding="utf-8") as f:
-                icb = json.load(f)
-            raw_data = (stocks, icb)
-        else:
-            raw_data = self.fetch_raw()
-            self.save_raw_json(raw_data[0], p_stocks)
-            self.save_raw_json(raw_data[1], p_icb)
+        checkpoint = Path(raw_dir) / "company_profile.json"
+        if checkpoint.is_file() and not force_reload:
+            with checkpoint.open(encoding="utf-8") as stream:
+                stocks, industry = json.load(stream)
+            return self.to_dataframe((stocks, industry))
 
+        raw_data = self.fetch_raw()
         df = self.to_dataframe(raw_data)
-        logger.info("Đã tạo bảng Company Profile gồm %d doanh nghiệp.", len(df))
+        self.save_raw_json(raw_data, checkpoint)
         return df

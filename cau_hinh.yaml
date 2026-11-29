@@ -161,10 +161,15 @@ endpoints:
   vndirect_industry: "https://api-finfo.vndirect.com.vn/v4/industry_classification"
   dnse_stock_chart: "https://services.entrade.com.vn/chart-api/v2/ohlcs/stock"
 
-# Đường dẫn lưu trữ: Tất cả đều nằm cục bộ bên trong thư mục Craw/
+# Các đường dẫn mặc định tính từ thư mục gốc của đồ án.
 paths:
   raw_dir: "data/raw"
   raw_stock_dir: "data/raw/source_a_stock_price"
   raw_profile_dir: "data/raw/source_b_company_profile"
   raw_index_dir: "data/raw/source_c_market_index"
-  summary_json: "data/crawl_summary.json"
+  summary_json: "data/crawl_cache/crawl_summary.json"
+  crawl_cache: "data/crawl_cache"
+
+raw_snapshot_period:
+  start_date: "2016-01-01"
+  end_date: "2025-12-31"

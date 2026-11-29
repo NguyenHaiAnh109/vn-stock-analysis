@@ -6,6 +6,7 @@ Module định nghĩa lớp cơ sở trừu tượng DataSource.
 from abc import ABC, abstractmethod
 from typing import Any
 import json
+from tempfile import NamedTemporaryFile
 import logging
 import time
 from pathlib import Path
@@ -151,8 +152,17 @@ class DataSource(ABC):
         """
         path = Path(file_path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        temporary_path = None
+        try:
+            with NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=path.parent, delete=False
+            ) as stream:
+                temporary_path = Path(stream.name)
+                json.dump(data, stream, ensure_ascii=False, indent=2)
+            temporary_path.replace(path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
         logger.debug("Đã lưu tệp JSON thô: %s", path)
 
     @abstractmethod

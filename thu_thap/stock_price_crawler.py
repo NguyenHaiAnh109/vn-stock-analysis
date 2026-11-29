@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from .data_source import DataSource
-from .exceptions import APIResponseError
+from .chart_cache import chart_checkpoint, read_chart, select_dates, validate_chart
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,7 @@ class StockPriceCrawler(DataSource):
             user_agent=user_agent,
         )
         self._cached_dfs: dict[str, pd.DataFrame] = {}
+        self.errors: dict[str, str] = {}
 
     def fetch_raw(
         self,
@@ -69,11 +70,7 @@ class StockPriceCrawler(DataSource):
         response = self.request_with_retry(self._base_url, params=params)
         payload = response.json()
 
-        if payload.get("code") != "SUCCESS" and "data" not in payload:
-            raise APIResponseError(
-                f"API SSI trả về trạng thái không hợp lệ cho mã {symbol}",
-                {"payload": payload}
-            )
+        validate_chart(payload)
         return payload
 
     def to_dataframe(
@@ -93,7 +90,7 @@ class StockPriceCrawler(DataSource):
         Returns:
             pd.DataFrame: Bảng dữ liệu giá cổ phiếu.
         """
-        data = raw_data.get("data") or {}
+        data = validate_chart(raw_data)
         timestamps = data.get("t") or []
 
         if not timestamps:
@@ -130,12 +127,12 @@ class StockPriceCrawler(DataSource):
         ticker: str,
         start_ts: int,
         end_ts: int,
-        raw_dir: Path | str = "data/raw/source_a_stock_price",
+        raw_dir: Path | str = "data/crawl_cache/source_a_stock_price",
         force_reload: bool = False,
     ) -> pd.DataFrame:
         """
         Thu thập dữ liệu cho 1 mã cổ phiếu, lưu tệp JSON thô và trả về DataFrame.
-        Hỗ trợ checkpoint: Nếu tệp raw JSON đã tồn tại và không force_reload, sẽ đọc lại từ tệp.
+        Hỗ trợ checkpoint: Nếu tệp raw JSON đã tồn tại cho đúng khoảng ngày, sẽ đọc lại từ tệp nếu không force_reload.
 
         Args:
             ticker: Mã cổ phiếu.
@@ -148,19 +145,15 @@ class StockPriceCrawler(DataSource):
             pd.DataFrame: Bảng dữ liệu giá.
         """
         sym = ticker.strip().upper()
-        raw_path = Path(raw_dir) / f"{sym}.json"
-
-        if raw_path.exists() and not force_reload:
-            logger.info("Đọc lại từ checkpoint JSON thô đã lưu: %s", raw_path)
-            import json
-            with open(raw_path, "r", encoding="utf-8") as f:
-                raw_data = json.load(f)
-            df = self.to_dataframe(raw_data, sym)
+        raw_path = chart_checkpoint(Path(raw_dir), sym, start_ts, end_ts)
+        if raw_path.is_file() and not force_reload:
+            raw_data = read_chart(raw_path)
+            df = select_dates(self.to_dataframe(raw_data, sym), start_ts, end_ts)
         else:
-            logger.info("Đang tải dữ liệu từ API cho mã: %s", sym)
             raw_data = self.fetch_raw(sym, start_ts, end_ts)
-            self.save_raw_json(raw_data, raw_path)
-            df = self.to_dataframe(raw_data, sym)
+            df = select_dates(self.to_dataframe(raw_data, sym), start_ts, end_ts)
+            if not df.empty:
+                self.save_raw_json(raw_data, raw_path)
 
         self._cached_dfs[sym] = df
         return df
@@ -170,7 +163,7 @@ class StockPriceCrawler(DataSource):
         tickers: list[str],
         start_ts: int,
         end_ts: int,
-        raw_dir: Path | str = "data/raw/source_a_stock_price",
+        raw_dir: Path | str = "data/crawl_cache/source_a_stock_price",
         force_reload: bool = False,
     ) -> pd.DataFrame:
         """
@@ -187,7 +180,9 @@ class StockPriceCrawler(DataSource):
             pd.DataFrame: DataFrame gộp toàn bộ các mã thu thập thành công.
         """
         frames: list[pd.DataFrame] = []
-        errors: dict[str, str] = {}
+        self.errors = {}
+        self._records_count = 0
+        errors = self.errors
         total = len(tickers)
 
         logger.info("Bắt đầu thu thập hàng loạt cho %d mã cổ phiếu...", total)
@@ -205,11 +200,6 @@ class StockPriceCrawler(DataSource):
             except Exception as exc:
                 errors[sym] = str(exc)
                 logger.error("[%d/%d] Lỗi khi tải %s: %s", idx, total, sym, exc)
-
-        if errors:
-            error_file = Path(raw_dir) / "crawl_errors.json"
-            self.save_raw_json(errors, error_file)
-            logger.warning("Đã ghi nhận %d mã gặp lỗi vào %s", len(errors), error_file)
 
         if not frames:
             logger.error("Không có mã nào thu thập thành công!")
