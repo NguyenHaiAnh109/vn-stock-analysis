@@ -78,6 +78,14 @@ class CrawlerConfig:
         return self.date_to_unix_timestamp(self.end_date)
 
     @property
+    def snapshot_period(self) -> tuple[int, int] | None:
+        """Khoảng yêu cầu của bản dữ liệu thô đã bàn giao."""
+        period = self._raw_config.get("raw_snapshot_period")
+        if not period:
+            return None
+        return tuple(self.date_to_unix_timestamp(str(period[key])) for key in ("start_date", "end_date"))
+
+    @property
     def tickers(self) -> list[str]:
         """Danh sách các mã cổ phiếu cần thu thập."""
         return [t.strip().upper() for t in self._raw_config.get("tickers", [])]

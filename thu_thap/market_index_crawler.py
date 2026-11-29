@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 
 from .data_source import DataSource
-from .exceptions import APIResponseError
+from .chart_cache import chart_checkpoint, read_chart, select_dates, validate_chart
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +64,7 @@ class MarketIndexCrawler(DataSource):
         }
         resp = self.request_with_retry(self._base_url, params=params)
         payload = resp.json()
-        if payload.get("code") != "SUCCESS" and "data" not in payload:
-            raise APIResponseError(
-                f"Lỗi khi lấy chỉ số {index_symbol} từ SSI",
-                {"payload": payload}
-            )
+        validate_chart(payload)
         return payload
 
     def to_dataframe(
@@ -88,7 +84,7 @@ class MarketIndexCrawler(DataSource):
         Returns:
             pd.DataFrame: Bảng lịch sử chỉ số.
         """
-        data = raw_data.get("data") or {}
+        data = validate_chart(raw_data)
         timestamps = data.get("t") or []
         if not timestamps:
             return pd.DataFrame(columns=[
@@ -119,7 +115,7 @@ class MarketIndexCrawler(DataSource):
         indices_config: list[dict[str, str]],
         start_ts: int,
         end_ts: int,
-        raw_dir: Path | str = "data/raw/source_c_market_index",
+        raw_dir: Path | str = "data/crawl_cache/source_c_market_index",
         force_reload: bool = False,
     ) -> pd.DataFrame:
         """
@@ -136,23 +132,18 @@ class MarketIndexCrawler(DataSource):
             pd.DataFrame: Bảng chỉ số gộp.
         """
         frames: list[pd.DataFrame] = []
+        self._records_count = 0
 
         for item in indices_config:
             symbol = item.get("code", "").strip().upper()
-            std_code = "VNINDEX" if "VN" in symbol else "HNX-INDEX"
-            raw_file = Path(raw_dir) / f"{symbol}.json"
-
-            if raw_file.exists() and not force_reload:
-                logger.info("Đọc lại chỉ số %s từ checkpoint JSON thô: %s", symbol, raw_file)
-                import json
-                with open(raw_file, "r", encoding="utf-8") as f:
-                    raw_data = json.load(f)
-            else:
-                logger.info("Đang tải dữ liệu chỉ số từ API cho mã: %s", symbol)
-                raw_data = self.fetch_raw(symbol, start_ts, end_ts)
+            std_code = item.get("standard_code", {"HNXINDEX": "HNX-INDEX"}.get(symbol, symbol))
+            raw_file = chart_checkpoint(Path(raw_dir), symbol, start_ts, end_ts)
+            cached = raw_file.is_file() and not force_reload
+            raw_data = read_chart(raw_file) if cached else self.fetch_raw(symbol, start_ts, end_ts)
+            df = select_dates(self.to_dataframe(raw_data, std_code), start_ts, end_ts)
+            if not cached and not df.empty:
                 self.save_raw_json(raw_data, raw_file)
 
-            df = self.to_dataframe(raw_data, std_code)
             frames.append(df)
             logger.info("Đã xử lý chỉ số %s: %d bản ghi", std_code, len(df))
 

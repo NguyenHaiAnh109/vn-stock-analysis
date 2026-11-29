@@ -1,5 +1,5 @@
 """
-Package Craw - Module chuyên biệt thu thập dữ liệu chứng khoán từ REST API.
+Công cụ chuẩn bị dữ liệu chứng khoán từ REST API.
 Bao gồm:
 - StockPriceCrawler: Thu thập lịch sử giá nến ngày từ SSI iBoard API.
 - CompanyProfileCrawler: Thu thập danh sách doanh nghiệp và ngành ICB từ VNDIRECT Finfo API.
