@@ -1,6 +1,7 @@
 """Checkpoint theo mã và khoảng ngày cho các chuỗi ngày SSI."""
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -46,3 +47,31 @@ def select_dates(frame: pd.DataFrame, start: int, end: int) -> pd.DataFrame:
     if selected["date"].duplicated().any():
         raise APIResponseError("Phản hồi có nhiều bản ghi giá khác nhau cho cùng ngày")
     return selected.sort_values("date").reset_index(drop=True)
+
+
+def slice_chart(payload: dict, start: int, end: int) -> dict:
+    """Giới hạn JSON theo ngày UTC và loại các phiên trùng hoàn toàn."""
+    data = validate_chart(payload)
+    seconds_per_day = 24 * 60 * 60
+    first_day = start // seconds_per_day
+    last_day = end // seconds_per_day
+    selected: dict[int, int] = {}
+    for row, timestamp in enumerate(data["t"]):
+        if type(timestamp) not in (int, float) or (
+            isinstance(timestamp, float) and not math.isfinite(timestamp)
+        ):
+            raise APIResponseError("Chuỗi SSI có mốc thời gian Unix không hợp lệ")
+        day = int(timestamp // seconds_per_day)
+        if not first_day <= day <= last_day:
+            continue
+        previous = selected.get(day)
+        if previous is None:
+            selected[day] = row
+        elif any(data[key][row] != data[key][previous] for key in "ohlcv"):
+            raise APIResponseError("Phản hồi có nhiều bản ghi giá khác nhau cho cùng ngày")
+
+    rows = [selected[day] for day in sorted(selected)]
+    if rows == list(range(len(data["t"]))):
+        return payload
+    columns = {key: [data[key][row] for row in rows] for key in "tohlcv"}
+    return {**payload, "data": {**data, **columns}}

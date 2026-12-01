@@ -1,5 +1,5 @@
 # ==============================================================================
-# CẤU HÌNH THU THẬP DỮ LIỆU CHỨNG KHOÁN VIỆT NAM (CRAWLER ISOLATED CONFIG)
+# CẤU HÌNH THU THẬP DỮ LIỆU CHỨNG KHOÁN VIỆT NAM
 # ==============================================================================
 project:
   name: "Vietnam Stock Market Data Crawler"
@@ -166,10 +166,33 @@ paths:
   raw_dir: "data/raw"
   raw_stock_dir: "data/raw/source_a_stock_price"
   raw_profile_dir: "data/raw/source_b_company_profile"
+  stocks_profile_file: "data/raw/source_b_company_profile/stocks_finfo_raw.json"
+  industry_profile_file: "data/raw/source_b_company_profile/industry_classification_raw.json"
   raw_index_dir: "data/raw/source_c_market_index"
   summary_json: "data/crawl_cache/crawl_summary.json"
   crawl_cache: "data/crawl_cache"
+  listing_history: "data/external/lich_su_niem_yet.csv"
+  interim: "data/interim"
+  processed: "data/processed"
+  results: "ket_qua"
 
-raw_snapshot_period:
-  start_date: "2016-01-01"
-  end_date: "2025-12-31"
+analysis:
+  group: ""
+  members: []
+  question: >-
+    Trong giai đoạn 2016–2025, tỷ suất sinh lời và độ biến động giá cổ phiếu khác nhau
+    như thế nào giữa các nhóm ngành trên sàn HOSE và HNX; trong đó độ biến động phân hóa
+    mạnh hơn theo biên độ sàn giao dịch hay đặc thù ngành, và nhóm ngành nào kéo rủi ro
+    biến động toàn thị trường lên cao nhất?
+  industry_level: 1
+  trading_days_per_year: 252
+  minimum_daily_returns: 120
+  minimum_symbols_per_cell: 2
+  annual_endpoint_window: 5
+  seed: 20262
+  price_columns: [ma, ngay, san, nganh, gia_dong_cua]
+  category_aliases:
+    san:
+      HSX: HOSE
+      HO CHI MINH: HOSE
+      HA NOI: HNX

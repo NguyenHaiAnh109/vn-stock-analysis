@@ -12,7 +12,7 @@ vn-stock-analysis/
 ├── chay.py                           # Điểm vào pipeline phân tích đồ án [khung trống]
 ├── .gitignore                        # Quy tắc loại tệp khỏi Git [khung trống]
 │
-├── thu_thap/                         # Crawler độc lập, chạy từ thư mục gốc
+├── craw_du_lieu/                         # Crawler độc lập, chạy từ thư mục gốc
 │   ├── __init__.py                   # Khai báo các lớp crawler có thể nhập từ gói
 │   ├── __main__.py                   # Đọc tùy chọn và điều phối thu thập, lưu báo cáo, xuất bản sao
 │   ├── config.py                     # Đọc cấu hình YAML dành cho crawler
@@ -36,10 +36,10 @@ vn-stock-analysis/
 ├── src/
 │   └── vn_stock_analysis/            # Gói phân tích chính của đồ án
 │       ├── __init__.py               # Xuất sáu hàm công khai theo đề [khung trống]
-│       ├── cau_hinh.py               # Đọc và kiểm tra cấu hình phân tích [khung trống]
-│       ├── lop_co_so.py              # Lớp cơ sở, giao diện chung và ngoại lệ [khung trống]
-│       ├── nap.py                    # Đọc và ghép giá, hồ sơ, ngành theo khóa [khung trống]
-│       ├── lam_sach.py               # Xử lý khuyết tật, thống kê trước và sau [khung trống]
+│       ├── cau_hinh.py               # Đọc và kiểm tra cấu hình phân tích
+│       ├── lop_co_so.py              # Lớp cơ sở, giao diện chung và ngoại lệ
+│       ├── nap.py                    # Đọc và ghép giá, hồ sơ, ngành theo khóa
+│       ├── lam_sach.py               # Xử lý khuyết tật, thống kê trước và sau
 │       ├── phan_tich.py              # Tính lợi suất, biến động, phân hóa và rủi ro [khung trống]
 │       └── bieu_do.py                # Tạo biểu đồ từ kết quả tính toán [khung trống]
 │
@@ -66,6 +66,6 @@ vn-stock-analysis/
 
 ## Luồng dữ liệu
 
-- **Chuẩn bị dữ liệu** — `thu_thap/` dùng JSON có sẵn hoặc tải từ API. Bộ đệm và báo cáo của lần thu thập mới nằm trong `data/crawl_cache/`, thư mục được tạo khi chạy crawler.
+- **Chuẩn bị dữ liệu** — `craw_du_lieu/` đọc từ bộ đệm và tải phần còn thiếu từ API. Bộ đệm và báo cáo của lần thu thập mới nằm trong `data/crawl_cache/`, thư mục được tạo khi chạy crawler.
 - **Phân tích đồ án** — Khi hoàn thiện `chay.py`, luồng dự kiến là `data/raw/` và `data/external/` → `data/interim/` → `data/processed/` → `ket_qua/`.
 - **Bảo vệ** — `BAO_CAO.pdf` và `SLIDE.pdf` sẽ đặt trong `tai_lieu/` khi nhóm hoàn thành.

@@ -9,10 +9,10 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from thu_thap.exceptions import APIResponseError
-from thu_thap.stock_price_crawler import StockPriceCrawler
-from thu_thap.company_profile_crawler import CompanyProfileCrawler
-from thu_thap.market_index_crawler import MarketIndexCrawler
+from craw_du_lieu.exceptions import APIResponseError
+from craw_du_lieu.stock_price_crawler import StockPriceCrawler
+from craw_du_lieu.company_profile_crawler import CompanyProfileCrawler
+from craw_du_lieu.market_index_crawler import MarketIndexCrawler
 
 
 @pytest.fixture
@@ -178,7 +178,7 @@ def test_stock_checkpoint_isolated_by_period(
 
 def test_export_snapshot_keeps_existing_destination(tmp_path: Path) -> None:
     """Xuất vào thư mục đã tồn tại phải giữ nguyên nội dung của người dùng."""
-    from thu_thap.__main__ import export_snapshot
+    from craw_du_lieu.__main__ import export_snapshot
 
     destination = tmp_path / "export"
     destination.mkdir()
@@ -193,16 +193,15 @@ def test_crawler_partial_reports_failed_symbol(
     tmp_path: Path, sample_stock_raw_json: dict
 ) -> None:
     """Một mã lỗi phải hiện trong báo cáo và trả mã thoát khác 0."""
-    from argparse import Namespace
-
     import yaml
 
-    from thu_thap.__main__ import collect
-    from thu_thap.config import CrawlerConfig
+    from craw_du_lieu.__main__ import collect
+    from craw_du_lieu.config import CrawlerConfig
 
     cfg = tmp_path / "cau_hinh.yaml"
     cfg.write_text(yaml.safe_dump({
         "collection_period": {"start_date": "2024-01-02", "end_date": "2024-01-03"},
+        "tickers": ["FPT", "ERR"],
         "indices": [],
         "endpoints": {
             "ssi_stock_chart": "stock", "ssi_index_chart": "index",
@@ -216,10 +215,8 @@ def test_crawler_partial_reports_failed_symbol(
             "summary_json": str(tmp_path / "cache" / "summary.json"),
         },
     }), encoding="utf-8")
-    args = Namespace(
-        mode="full", tickers=["FPT", "ERR"], force=True,
-        export_dir=None, export_to_root=False,
-    )
+    destination = tmp_path / "export"
+    config = CrawlerConfig(cfg)
     profile = ([{"code": "FPT", "floor": "HOSE"}], [{"industryLevel": "1"}])
     with (
         patch.object(
@@ -228,10 +225,86 @@ def test_crawler_partial_reports_failed_symbol(
         ),
         patch.object(CompanyProfileCrawler, "fetch_raw", return_value=profile),
     ):
-        status = collect(args, CrawlerConfig(cfg))
+        status = collect(destination, config)
     summary = json.loads((tmp_path / "cache" / "summary.json").read_text(encoding="utf-8"))
     assert status == 2
     assert summary["status"] == "partial"
     assert summary["successful_tickers"] == ["FPT"]
     assert summary["errors"] == {"stock:ERR": "Lỗi mô phỏng"}
     assert not (tmp_path / "raw").exists()
+    assert not destination.exists()
+
+    with (
+        patch.object(StockPriceCrawler, "fetch_raw", return_value=sample_stock_raw_json) as fetch,
+        patch.object(CompanyProfileCrawler, "fetch_raw") as fetch_profile,
+    ):
+        assert collect(destination, config) == 0
+
+    fetch.assert_called_once_with("ERR", config.start_timestamp, config.end_timestamp)
+    fetch_profile.assert_not_called()
+    assert (destination / "stock/FPT.json").is_file()
+    assert (destination / "stock/ERR.json").is_file()
+
+
+@pytest.mark.parametrize("mode", ["export", "raw"])
+def test_export_legacy_checkpoint_with_dates_filtered(
+    tmp_path: Path, sample_stock_raw_json: dict, mode: str
+) -> None:
+    """Cả hai chế độ xuất đúng phiên và giữ nguyên thư mục đã có."""
+    import yaml
+
+    from craw_du_lieu import __main__ as cli
+    from craw_du_lieu.chart_cache import chart_checkpoint
+    from craw_du_lieu.config import CrawlerConfig
+    from craw_du_lieu.data_source import DataSource
+
+    config_file = tmp_path / "cau_hinh.yaml"
+    config_file.write_text(yaml.safe_dump({
+        "collection_period": {"start_date": "2020-01-01", "end_date": "2024-01-02"},
+        "tickers": ["FPT"],
+        "indices": [],
+        "endpoints": {
+            "ssi_stock_chart": "stock", "ssi_index_chart": "index",
+            "vndirect_stocks": "profiles", "vndirect_industry": "industry",
+        },
+        "paths": {
+            "raw_dir": str(tmp_path / "raw"),
+            "raw_stock_dir": str(tmp_path / "raw" / "stock"),
+            "raw_profile_dir": str(tmp_path / "raw" / "profile"),
+            "crawl_cache": str(tmp_path / "cache"),
+            "summary_json": str(tmp_path / "cache" / "summary.json"),
+        },
+    }), encoding="utf-8")
+    timestamps = [1577750400, 1704153600, 1704153600, 1704240000]
+    payload = {**sample_stock_raw_json, "data": {"t": timestamps}}
+    for column in "ohlcv":
+        first, second = sample_stock_raw_json["data"][column]
+        payload["data"][column] = [first, first, first, second]
+
+    config = CrawlerConfig(config_file)
+    cache_file = chart_checkpoint(
+        tmp_path / "cache/stock", "FPT", config.start_timestamp, config.end_timestamp
+    )
+    DataSource.save_raw_json(payload, cache_file)
+    DataSource.save_raw_json(
+        ([{"code": "FPT", "floor": "HOSE"}], [{"industryLevel": "1"}]),
+        tmp_path / "cache/profile/company_profile.json",
+    )
+    destination = tmp_path / mode
+    arguments = ["--mode", "raw"] if mode == "raw" else ["--export-dir", str(destination)]
+    with (
+        patch.object(cli, "ROOT", tmp_path),
+        patch("sys.argv", ["craw_du_lieu", *arguments]),
+        patch.object(DataSource, "request_with_retry", side_effect=AssertionError("Gọi API")),
+    ):
+        assert cli.main() == 0
+        existing = destination / "giu_lai.txt"
+        existing.write_text("du lieu hien co", encoding="utf-8")
+        assert cli.main() == 1
+        assert existing.read_text(encoding="utf-8") == "du lieu hien co"
+
+    exported = json.loads((destination / "stock/FPT.json").read_text(encoding="utf-8"))
+    summary = json.loads((tmp_path / "cache/summary.json").read_text(encoding="utf-8"))
+    assert exported["data"]["t"] == [1704153600]
+    assert all(len(exported["data"][column]) == 1 for column in "ohlcv")
+    assert summary["records"]["stock"] == 1

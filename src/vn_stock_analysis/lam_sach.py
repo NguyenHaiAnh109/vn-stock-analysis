@@ -1,0 +1,146 @@
+"""Chuẩn hóa bảng giá và đếm các khuyết tật đã xử lý."""
+
+import numpy as np
+import pandas as pd
+
+from .cau_hinh import CauHinh
+from .lop_co_so import DuLieuError, kiem_tra_cot
+
+COT_BAT_BUOC = ("ma", "ngay", "san", "nganh", "gia_dong_cua")
+KHOA_PHIEN = ["ma", "ngay"]
+
+
+class BoLamSach:
+    """Làm sạch bản sao bảng giá theo cấu hình của đồ án."""
+
+    def __init__(self, cau_hinh: CauHinh) -> None:
+        """Giữ cấu hình dùng trong quá trình làm sạch.
+
+        Tham so:
+            cau_hinh: Cấu hình khoảng ngày, sàn hợp lệ và bảng tra danh mục.
+        Tra ve:
+            Bộ làm sạch theo cấu hình đã nhận.
+        """
+        self._cau_hinh = cau_hinh
+
+    def lam_sach(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Chuẩn hóa và loại các dòng có mã, ngày hoặc giá không hợp lệ.
+
+        Tham so:
+            df: Bảng giá gốc, giữ nguyên sau khi gọi.
+        Tra ve:
+            Bảng mới, khóa mã–phiên duy nhất, kèm thống kê trong attrs.
+        Ngoai le:
+            DuLieuError: Thiếu cột, bảng rỗng, toàn bộ giá bị thiếu hoặc giá bị xung đột.
+        """
+        cot_gia = list(dict.fromkeys((*COT_BAT_BUOC, *self._cau_hinh.phan_tich["price_columns"])))
+        kiem_tra_cot(df, set(cot_gia))
+        if df.empty:
+            raise DuLieuError("Bảng giá rỗng")
+
+        bang = df.copy()
+        gia_tri_thieu = int(
+            bang[cot_gia].replace(r"^\s*$", pd.NA, regex=True).isna().sum().sum()
+        )
+        danh_muc_chuan_hoa = self._chuan_hoa_danh_muc(bang)
+        kieu_sai = self._doi_kieu_gia_va_ngay(bang)
+        if bang["gia_dong_cua"].isna().all():
+            raise DuLieuError("Cột gia_dong_cua toàn giá trị thiếu hoặc sai kiểu")
+
+        # Giữ thứ tự phiên của dữ liệu nguồn để không biến khoảng trống thành phiên liền kề.
+        if "phien" not in bang:
+            bang["phien"] = pd.factorize(bang["ngay"], sort=True)[0]
+
+        gia_hop_le = bang["gia_dong_cua"].gt(0) & np.isfinite(bang["gia_dong_cua"])
+        trong_ky = bang["ngay"].between(
+            pd.Timestamp(self._cau_hinh.tu_ngay), pd.Timestamp(self._cau_hinh.den_ngay)
+        )
+        bang = bang.loc[gia_hop_le & trong_ky].dropna(subset=KHOA_PHIEN)
+        so_dong_trung = self._dem_trung_va_kiem_tra_gia(bang)
+        bang = bang.drop_duplicates(KHOA_PHIEN).sort_values(KHOA_PHIEN).reset_index(drop=True)
+
+        san_hop_le = bang["san"].isin(self._cau_hinh.du_lieu["exchanges"])
+        bang["san"] = bang["san"].where(san_hop_le)
+        bang["nam"] = bang["ngay"].dt.year
+        bang.attrs["thong_ke_lam_sach"] = {
+            "gia_tri_thieu": gia_tri_thieu,
+            "ban_ghi_trung": so_dong_trung,
+            "kieu_sai": kieu_sai,
+            "danh_muc_chuan_hoa": danh_muc_chuan_hoa,
+        }
+        bang.attrs["so_dong_gia_khong_hop_le"] = int((~gia_hop_le).sum())
+        return bang
+
+    def _chuan_hoa_danh_muc(self, bang: pd.DataFrame) -> int:
+        bi_danh = self._cau_hinh.phan_tich["category_aliases"]
+        so_o_doi = 0
+        for cot in ("ma", "san", "nganh"):
+            cu = bang[cot].astype("string")
+            moi = cu.str.strip().str.replace(r"\s+", " ", regex=True).str.upper()
+            moi = moi.replace(bi_danh.get(cot, {}))
+            so_o_doi += int(cu.ne(moi).fillna(False).sum())
+            bang[cot] = moi.replace("", pd.NA)
+        return so_o_doi
+
+    @staticmethod
+    def _doi_kieu_gia_va_ngay(bang: pd.DataFrame) -> int:
+        gia = bang["gia_dong_cua"].replace(r"^\s*$", pd.NA, regex=True)
+        ngay = bang["ngay"].replace(r"^\s*$", pd.NA, regex=True)
+        gia_so = pd.to_numeric(gia, errors="coerce")
+        ngay_utc = pd.to_datetime(ngay, errors="coerce", format="mixed", utc=True)
+        sai_gia = gia.notna() & gia_so.isna()
+        sai_ngay = ngay.notna() & ngay_utc.isna()
+        bang["gia_dong_cua"] = gia_so
+        bang["ngay"] = ngay_utc.dt.tz_convert(None).dt.normalize()
+        return int(sai_gia.sum() + sai_ngay.sum())
+
+    @staticmethod
+    def _dem_trung_va_kiem_tra_gia(bang: pd.DataFrame) -> int:
+        trung = bang.duplicated(subset=KHOA_PHIEN, keep=False)
+        gia_khac_nhau = bang.loc[trung].groupby(KHOA_PHIEN)["gia_dong_cua"].nunique()
+        if gia_khac_nhau.gt(1).any():
+            raise DuLieuError("Khóa ma–ngay trùng với nhiều giá đóng cửa khác nhau")
+        return int(bang.duplicated(subset=KHOA_PHIEN).sum())
+
+    def thong_ke(self, truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
+        """Đối chiếu hai bảng và trả về số khuyết tật đã xử lý.
+
+        Tham so:
+            truoc: Bảng gốc trước khi làm sạch.
+            sau: Kết quả cần đối chiếu.
+        Tra ve:
+            Từ điển gồm đúng bốn số đếm theo đề bài.
+        Ngoai le:
+            DuLieuError: Bảng sau không khớp kết quả làm sạch bảng trước.
+        """
+        ket_qua = self.lam_sach(truoc)
+        if not ket_qua.equals(sau):
+            raise DuLieuError("Bảng sau không khớp với kết quả làm sạch bảng trước")
+        return ket_qua.attrs["thong_ke_lam_sach"]
+
+
+def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
+    """Làm sạch bảng giá mà vẫn giữ nguyên bảng đầu vào.
+
+    Tham so:
+        df: Bảng giá đầu vào.
+    Tra ve:
+        Bảng giá đã làm sạch.
+    Ngoai le:
+        DuLieuError: Khi bảng hoặc cấu hình không hợp lệ.
+    """
+    return BoLamSach(CauHinh()).lam_sach(df)
+
+
+def thong_ke_lam_sach(truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
+    """Đối chiếu thống kê của bảng trước và sau làm sạch.
+
+    Tham so:
+        truoc: Bảng gốc.
+        sau: Bảng đã làm sạch.
+    Tra ve:
+        Bốn số đếm khuyết tật.
+    Ngoai le:
+        DuLieuError: Khi hai bảng không tương ứng.
+    """
+    return BoLamSach(CauHinh()).thong_ke(truoc, sau)

@@ -1,0 +1,258 @@
+"""Đọc và ghép bảng giá SSI, hồ sơ doanh nghiệp và phân ngành VNDIRECT."""
+
+import logging
+from pathlib import Path
+
+import pandas as pd
+
+from .cau_hinh import CauHinh
+from .lop_co_so import DuLieuError, NguonDuLieu, kiem_tra_cot
+
+LOGGER = logging.getLogger(__name__)
+
+
+def _doc_csv(tep: Path) -> pd.DataFrame:
+    try:
+        return pd.read_csv(tep)
+    except (OSError, ValueError) as exc:
+        raise DuLieuError(f"Tệp {tep.name}: {exc}") from exc
+
+
+def _ngay_phien(payload: dict, tep: Path) -> pd.DatetimeIndex:
+    data = payload.get("data")
+    if payload.get("code") != "SUCCESS" or not isinstance(data, dict):
+        raise DuLieuError(f"Tệp {tep.name}: Phản hồi giá không thành công")
+    moc = data.get("t")
+    if not isinstance(moc, list):
+        raise DuLieuError(f"Tệp {tep.name}: Thiếu danh sách thời điểm t")
+    return pd.to_datetime(moc, unit="s", errors="coerce", utc=True).tz_convert(None).normalize()
+
+
+class NguonGia(NguonDuLieu):
+    """Đọc giá đóng cửa SSI theo từng mã cổ phiếu."""
+
+    def __init__(self, cac_ma: list[str]) -> None:
+        """Chuẩn bị danh sách mã để đọc.
+
+        Tham so:
+            cac_ma: Danh sách mã cổ phiếu từ cấu hình.
+        Tra ve:
+            Bộ đọc giá sử dụng danh sách mã riêng.
+        """
+        self._cac_ma = list(dict.fromkeys(ma.strip().upper() for ma in cac_ma))
+
+    def __len__(self) -> int:
+        """Trả về số mã cần đọc."""
+        return len(self._cac_ma)
+
+    def nap(self, thu_muc: Path) -> pd.DataFrame:
+        """Đọc từng tệp giá SSI và nối thành bảng mã–phiên.
+
+        Tham so:
+            thu_muc: Thư mục JSON giá, mỗi mã tương ứng một tệp.
+        Tra ve:
+            Bảng gồm ma, ngay và gia_dong_cua.
+        Ngoai le:
+            DuLieuError: Danh sách mã rỗng, thiếu tệp hoặc dữ liệu giá sai cấu trúc.
+        """
+        if not self:
+            raise DuLieuError("Danh sách mã giá rỗng")
+        return pd.concat([self._nap_ma(thu_muc, ma) for ma in self._cac_ma], ignore_index=True)
+
+    def _nap_ma(self, thu_muc: Path, ma: str) -> pd.DataFrame:
+        tep = thu_muc / f"{ma}.json"
+        payload = self.doc_json(tep, dict)
+        ngay = _ngay_phien(payload, tep)
+        gia = payload["data"].get("c")
+        if not isinstance(gia, list) or len(gia) != len(ngay):
+            raise DuLieuError(f"Tệp {tep.name}: Số giá đóng cửa c không khớp số thời điểm t")
+        return pd.DataFrame({"ma": ma, "ngay": ngay, "gia_dong_cua": gia})
+
+
+class NguonHoSo(NguonDuLieu):
+    """Đọc hồ sơ doanh nghiệp và gắn nhãn ngành ICB cho từng mã."""
+
+    def __init__(self, cap_nganh: int, tep_ho_so: Path, tep_nganh: Path) -> None:
+        """Giữ cấp phân ngành và hai tên tệp lấy từ cấu hình.
+
+        Tham so:
+            cap_nganh: Cấp ICB cần đọc.
+            tep_ho_so: Đường dẫn tệp hồ sơ tính từ thư mục nguồn.
+            tep_nganh: Đường dẫn tệp phân ngành tính từ thư mục nguồn.
+        Tra ve:
+            Bộ đọc hồ sơ VNDIRECT.
+        """
+        self._cap_nganh = cap_nganh
+        self._tep_ho_so = tep_ho_so
+        self._tep_nganh = tep_nganh
+
+    def nap(self, thu_muc: Path) -> pd.DataFrame:
+        """Đọc hồ sơ và ghép nhãn ngành theo mã.
+
+        Tham so:
+            thu_muc: Thư mục chứa hai tệp VNDIRECT.
+        Tra ve:
+            Bảng hồ sơ có một hàng cho mỗi mã.
+        Ngoai le:
+            DuLieuError: Thiếu cột, trùng mã hoặc một mã có nhiều ngành cùng cấp.
+        """
+        tep = thu_muc / self._tep_ho_so
+        ho_so = pd.DataFrame(self.doc_json(tep, list))
+        kiem_tra_cot(ho_so, {"code", "floor", "listedDate"})
+        ho_so = ho_so[["code", "floor", "listedDate"]].rename(columns={
+            "code": "ma", "floor": "san_hien_tai", "listedDate": "ngay_niem_yet",
+        })
+        ho_so["ma"] = ho_so["ma"].astype("string").str.strip().str.upper()
+        if ho_so["ma"].isna().any() or ho_so["ma"].eq("").any():
+            raise DuLieuError(f"Tệp {tep.name}: Có hồ sơ thiếu mã")
+        if ho_so["ma"].duplicated().any():
+            raise DuLieuError(f"Tệp {tep.name}: Có mã hồ sơ trùng")
+
+        ho_so["nganh"] = ho_so["ma"].map(self._doc_nganh(thu_muc / self._tep_nganh))
+        return ho_so
+
+    def _doc_nganh(self, tep: Path) -> dict[str, str]:
+        nganh: dict[str, str] = {}
+        for dong in self.doc_json(tep, list):
+            if not isinstance(dong, dict):
+                raise DuLieuError(f"Tệp {tep.name}: Mỗi bản ghi ngành phải là một đối tượng JSON")
+            if str(dong.get("industryLevel")) != str(self._cap_nganh):
+                continue
+            ten = dong.get("englishName") or dong.get("vietnameseName") or ""
+            danh_sach_ma = dong.get("codeList") or ""
+            if not isinstance(ten, str) or not isinstance(danh_sach_ma, str):
+                raise DuLieuError(f"Tệp {tep.name}: Tên ngành và codeList phải là chuỗi")
+            for ma in danh_sach_ma.split(","):
+                ma = ma.strip().upper()
+                if not ma:
+                    continue
+                if ma in nganh and nganh[ma].strip() != ten.strip():
+                    raise DuLieuError(f"Tệp {tep.name}: Mã {ma} có nhiều ngành ở cùng cấp")
+                nganh[ma] = ten
+        return nganh
+
+
+class BoNap:
+    """Kết hợp hai bộ đọc, đối chiếu sàn và lập lịch phiên dùng chung."""
+
+    def __init__(self, gia: NguonDuLieu, ho_so: NguonDuLieu, cau_hinh: CauHinh) -> None:
+        """Nhận các bộ đọc thay vì tự tạo chúng.
+
+        Tham so:
+            gia: Bộ đọc giá.
+            ho_so: Bộ đọc hồ sơ và ngành.
+            cau_hinh: Cấu hình vị trí nguồn và lịch sử niêm yết.
+        Tra ve:
+            Bộ nạp sử dụng các nguồn đã nhận.
+        """
+        self._gia = gia
+        self._ho_so = ho_so
+        self._cau_hinh = cau_hinh
+
+    def nap(self, duong_dan: Path) -> pd.DataFrame:
+        """Đọc CSV đã ghép hoặc ghép dữ liệu từ thư mục raw.
+
+        Tham so:
+            duong_dan: Đường dẫn một tệp CSV hoặc thư mục chứa dữ liệu nguồn.
+        Tra ve:
+            Bảng giá có thể đưa vào bước làm sạch.
+        Ngoai le:
+            DuLieuError: Tệp nguồn sai cấu trúc, thiếu cột hoặc không đọc được.
+        """
+        if duong_dan.is_file():
+            bang = _doc_csv(duong_dan)
+            kiem_tra_cot(bang, set(self._cau_hinh.phan_tich["price_columns"]))
+            return bang
+
+        gia = self._gia.nap(self._thu_muc_nguon(duong_dan, "raw_stock_dir"))
+        ho_so = self._ho_so.nap(self._thu_muc_nguon(duong_dan, "raw_profile_dir"))
+        df = gia.merge(ho_so, on="ma", how="left", validate="many_to_one")
+        self._gan_san(df)
+        df["phien"] = self._lich_phien(df, duong_dan).get_indexer(df["ngay"])
+        return df.drop(columns=["san_hien_tai", "ngay_niem_yet"])
+
+    def _thu_muc_nguon(self, duong_dan: Path, khoa: str) -> Path:
+        raw = self._cau_hinh.duong_dan("raw_dir")
+        nguon = self._cau_hinh.duong_dan(khoa)
+        if not nguon.is_relative_to(raw):
+            raise DuLieuError(f"paths.{khoa} phải nằm trong paths.raw_dir")
+        return duong_dan / nguon.relative_to(raw)
+
+    def _gan_san(self, df: pd.DataFrame) -> None:
+        ngay_niem_yet = pd.to_datetime(df["ngay_niem_yet"], errors="coerce")
+        df["san"] = df["san_hien_tai"].where(df["ngay"].ge(ngay_niem_yet))
+        df["nguon_san"] = df["san"].notna().map({True: "ho_so_hien_tai", False: pd.NA})
+        tep = self._cau_hinh.duong_dan("listing_history")
+        if tep.is_file():
+            self._gan_lich_su(df, tep)
+
+    def _lich_phien(self, df: pd.DataFrame, duong_dan: Path) -> pd.DatetimeIndex:
+        lich = pd.DatetimeIndex(df["ngay"].dropna().unique())
+        thu_muc = self._thu_muc_nguon(duong_dan, "raw_index_dir")
+        for chi_so in self._cau_hinh.du_lieu["indices"]:
+            tep = thu_muc / f"{chi_so['code']}.json"
+            if tep.is_file():
+                moc = _ngay_phien(NguonDuLieu.doc_json(tep, dict), tep).dropna()
+                LOGGER.info("%s: bỏ %d mốc phiên trùng", tep.name, int(moc.duplicated().sum()))
+                lich = lich.union(moc.unique())
+        return lich.sort_values()
+
+    def _gan_lich_su(self, df: pd.DataFrame, tep: Path) -> None:
+        lich_su = _doc_csv(tep)
+        kiem_tra_cot(lich_su, {"ma", "san", "tu_ngay", "den_ngay"})
+        for cot in ("tu_ngay", "den_ngay"):
+            lich_su[cot] = pd.to_datetime(lich_su[cot], errors="coerce").dt.normalize()
+
+        da_gan = pd.Series(False, index=df.index)
+        cac_san = self._cau_hinh.du_lieu["exchanges"]
+        for dong in lich_su.itertuples(index=False):
+            if pd.isna(dong.tu_ngay) or pd.isna(dong.den_ngay) or dong.tu_ngay > dong.den_ngay:
+                raise DuLieuError(f"{tep.name}: Khoảng niêm yết không hợp lệ của {dong.ma}")
+            san = str(dong.san).strip().upper()
+            if san not in cac_san:
+                raise DuLieuError(f"{tep.name}: Sàn không hợp lệ của {dong.ma}")
+            chon = df["ma"].eq(str(dong.ma).strip().upper())
+            chon &= df["ngay"].between(dong.tu_ngay, dong.den_ngay)
+            if (da_gan & chon).any():
+                raise DuLieuError(f"{tep.name}: Khoảng niêm yết chồng lấn của {dong.ma}")
+            df.loc[chon, ["san", "nguon_san"]] = [san, "lich_su_niem_yet"]
+            da_gan |= chon
+
+
+def tao_bo_nap(cau_hinh: CauHinh) -> BoNap:
+    """Tạo bộ nạp theo cấu hình của dự án.
+
+    Tham so:
+        cau_hinh: Cấu hình nguồn, danh sách mã và cấp ICB.
+    Tra ve:
+        Bộ nạp được ghép từ nguồn giá và nguồn hồ sơ.
+    Ngoai le:
+        DuLieuError: Đường dẫn hồ sơ nằm sai thư mục hoặc danh sách mã không hợp lệ.
+    """
+    cac_ma = cau_hinh.du_lieu.get("tickers")
+    if not isinstance(cac_ma, list) or not all(isinstance(ma, str) for ma in cac_ma):
+        raise DuLieuError("tickers phải là danh sách mã cổ phiếu")
+    thu_muc = cau_hinh.duong_dan("raw_profile_dir")
+    tep_ho_so = cau_hinh.duong_dan("stocks_profile_file")
+    tep_nganh = cau_hinh.duong_dan("industry_profile_file")
+    if not tep_ho_so.is_relative_to(thu_muc) or not tep_nganh.is_relative_to(thu_muc):
+        raise DuLieuError("Hai tệp VNDIRECT phải nằm trong paths.raw_profile_dir")
+    ho_so = NguonHoSo(
+        cau_hinh.phan_tich["industry_level"],
+        tep_ho_so.relative_to(thu_muc),
+        tep_nganh.relative_to(thu_muc),
+    )
+    return BoNap(NguonGia(cac_ma), ho_so, cau_hinh)
+
+
+def nap_du_lieu(duong_dan: str | Path) -> pd.DataFrame:
+    """Nạp tệp CSV hoặc thư mục dữ liệu thô theo lược đồ đồ án.
+
+    Tham so:
+        duong_dan: Đường dẫn bảng CSV hoặc thư mục raw.
+    Tra ve:
+        Bảng dữ liệu đầu vào cho bước làm sạch.
+    Ngoai le:
+        DuLieuError: Khi cấu hình hoặc dữ liệu nguồn không hợp lệ.
+    """
+    return tao_bo_nap(CauHinh()).nap(Path(duong_dan))
