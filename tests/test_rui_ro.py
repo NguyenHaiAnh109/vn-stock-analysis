@@ -1,0 +1,228 @@
+"""Kiểm thử đóng góp phương sai theo ngành bằng bảng giá nhỏ tạo trong bộ nhớ."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.vn_stock_analysis.cau_hinh import CauHinh
+from src.vn_stock_analysis.lop_co_so import DuLieuError
+from src.vn_stock_analysis.phan_tich import BoRuiRo
+
+LOI_SUAT_A = [0.04, -0.04, 0.04, -0.04]
+LOI_SUAT_B = [-0.01, 0.01, -0.01, 0.01]
+
+
+def tao_bo(so_ma: int = 2, so_phien: int = 2, **khac) -> BoRuiRo:
+    """Tạo bộ tính với ngưỡng nhỏ để dùng được bảng giá vài mã, vài phiên."""
+    cau_hinh = CauHinh()
+    cau_hinh.phan_tich["minimum_portfolio_symbols"] = so_ma
+    cau_hinh.phan_tich["minimum_daily_returns"] = so_phien
+    cau_hinh.phan_tich.update(khac)
+    return BoRuiRo(cau_hinh)
+
+
+def tao_bang_gia(ma: str, nganh: str | None, loi_suat: list[float], phien_dau: int = 0):
+    """Dựng chuỗi giá bắt đầu từ 100 sao cho lợi suất từng phiên đúng bằng loi_suat."""
+    gia = 100 * np.concatenate([[1.0], np.cumprod(1 + np.array(loi_suat))])
+    phien = np.arange(phien_dau, phien_dau + len(gia))
+    return pd.DataFrame({
+        "ma": ma,
+        "nganh": nganh,
+        "phien": phien,
+        "ngay": pd.Timestamp("2024-01-02") + pd.to_timedelta(phien, unit="D"),
+        "gia_dong_cua": gia,
+    })
+
+
+@pytest.fixture
+def bang_hai_nganh() -> pd.DataFrame:
+    """Hai mã, mỗi mã một ngành, lợi suất ngược dấu và biên độ khác nhau."""
+    return pd.concat([
+        tao_bang_gia("A", "X", LOI_SUAT_A),
+        tao_bang_gia("B", "Y", LOI_SUAT_B),
+    ], ignore_index=True)
+
+
+def test_tinh_khop_dap_so_tinh_tay_va_giu_dong_gop_am(bang_hai_nganh: pd.DataFrame) -> None:
+    # Lợi suất danh mục = ±0,015; phần ngành X = ±0,02; phần ngành Y = ∓0,005.
+    # Đóng góp X = 4 * 0,02 * 0,015 / (4 * 0,015^2) = 4/3; Y = -1/3.
+    ket_qua = tao_bo(so_phien=4).tinh(bang_hai_nganh).set_index("nganh")
+
+    assert ket_qua.loc["X", "dong_gop_pct"] == pytest.approx(400 / 3)
+    assert ket_qua.loc["Y", "dong_gop_pct"] == pytest.approx(-100 / 3)
+    assert ket_qua.loc["X", "ty_trong_binh_quan_pct"] == pytest.approx(50)
+    assert ket_qua.loc["X", "hang"] == 1
+    assert ket_qua.loc["Y", "hang"] == 2
+    assert ket_qua["trang_thai"].eq("hop_le").all()
+
+
+def test_tinh_tong_dong_gop_bang_100_phan_tram() -> None:
+    rng = np.random.default_rng(20262)
+    nganh = {"A": "X", "B": "X", "C": "Y", "D": "Z", "E": "Z"}
+    bang = pd.concat([
+        tao_bang_gia(ma, ten, list(rng.normal(0, 0.02, 80))) for ma, ten in nganh.items()
+    ], ignore_index=True)
+
+    ket_qua = tao_bo(so_phien=80).tinh(bang)
+
+    assert ket_qua["dong_gop_pct"].sum() == pytest.approx(100)
+    assert BoRuiRo.kiem_tra_tong(ket_qua)
+    assert not BoRuiRo.kiem_tra_tong(ket_qua.assign(dong_gop_pct=ket_qua["dong_gop_pct"] + 1))
+
+
+def test_tinh_khop_cong_thuc_doc_lap_khi_so_ma_doi_theo_phien() -> None:
+    # Mã C chỉ có lợi suất ở phiên 3 và 4, nên danh mục có 2 mã rồi 3 mã.
+    a = [0.02, -0.01, 0.03, -0.02]
+    b = [-0.01, 0.02, 0.01, 0.02]
+    c = [0.01, -0.02]
+    bang = pd.concat([
+        tao_bang_gia("A", "X", a),
+        tao_bang_gia("B", "Y", b),
+        tao_bang_gia("C", "X", c, phien_dau=2),
+    ], ignore_index=True)
+    so_ma = np.array([2, 2, 3, 3])
+    phan_x = (np.array(a) + np.array([0, 0, *c])) / so_ma
+    phan_y = np.array(b) / so_ma
+    danh_muc = phan_x + phan_y
+    mong_doi = {
+        "X": np.cov(phan_x, danh_muc)[0, 1] / danh_muc.var(ddof=1) * 100,
+        "Y": np.cov(phan_y, danh_muc)[0, 1] / danh_muc.var(ddof=1) * 100,
+    }
+    trong_so_x = np.mean(np.array([1, 1, 2, 2]) / so_ma) * 100
+
+    ket_qua = tao_bo(so_phien=4).tinh(bang).set_index("nganh")
+
+    assert ket_qua.attrs["so_phien"] == 4
+    assert ket_qua.loc["X", "so_ma"] == 2
+    assert ket_qua.loc["X", "dong_gop_pct"] == pytest.approx(mong_doi["X"])
+    assert ket_qua.loc["Y", "dong_gop_pct"] == pytest.approx(mong_doi["Y"])
+    assert ket_qua.loc["X", "ty_trong_binh_quan_pct"] == pytest.approx(trong_so_x)
+    assert ket_qua["dong_gop_pct"].sum() == pytest.approx(100)
+
+
+def test_tinh_chi_dung_phien_du_so_ma_toi_thieu_cho_moi_nganh() -> None:
+    bang = pd.concat([
+        tao_bang_gia("A", "X", [0.02, -0.01, 0.03, -0.02]),
+        tao_bang_gia("B", "Y", [-0.01, 0.02, 0.01, 0.02]),
+        tao_bang_gia("C", "X", [0.01, -0.02], phien_dau=2),
+    ], ignore_index=True)
+
+    ket_qua = tao_bo(so_ma=3, so_phien=2).tinh(bang).set_index("nganh")
+
+    assert ket_qua.attrs["so_phien"] == 2
+    assert ket_qua.attrs["so_phien_bi_loai_thieu_ma"] == 2
+    assert ket_qua.loc["X", "ty_trong_binh_quan_pct"] == pytest.approx(200 / 3)
+    assert ket_qua.loc["Y", "ty_trong_binh_quan_pct"] == pytest.approx(100 / 3)
+
+
+def test_tinh_phuong_sai_bang_khong_khong_chia_cho_khong() -> None:
+    bang = pd.concat([
+        tao_bang_gia("A", "X", [0.02, -0.02, 0.02, -0.02]),
+        tao_bang_gia("B", "Y", [-0.02, 0.02, -0.02, 0.02]),
+    ], ignore_index=True)
+
+    ket_qua = tao_bo(so_phien=4).tinh(bang)
+
+    assert ket_qua["dong_gop_pct"].isna().all()
+    assert ket_qua["trang_thai"].eq("phuong_sai_bang_0").all()
+    assert not BoRuiRo.kiem_tra_tong(ket_qua)
+    assert "Không kết luận được" in BoRuiRo.ket_luan(ket_qua)
+    assert "nganh_dong_gop_cao_nhat" not in BoRuiRo.tom_tat(ket_qua)
+
+
+def test_tinh_bo_cap_loi_suat_khong_lien_tiep() -> None:
+    bang = pd.concat([
+        tao_bang_gia("A", "X", LOI_SUAT_A),
+        tao_bang_gia("B", "Y", LOI_SUAT_B),
+    ], ignore_index=True)
+    bang.loc[bang["ma"].eq("A") & bang["phien"].eq(2), "phien"] = 9  # A thủng lịch.
+
+    ket_qua = tao_bo(so_ma=2, so_phien=2).tinh(bang)
+
+    # A chỉ còn lợi suất ở phiên 1 và 4 (phiên 3 và 9 cách phiên trước hơn một bước),
+    # B vẫn đủ 4 phiên, nên chỉ hai phiên có đủ hai mã.
+    assert ket_qua.attrs["so_phien"] == 2
+    assert ket_qua.attrs["so_phien_bi_loai_thieu_ma"] == 2
+
+
+def test_tinh_ma_thieu_nganh_vao_nhom_chua_phan_nganh() -> None:
+    bang = pd.concat([
+        tao_bang_gia("A", "X", LOI_SUAT_A),
+        tao_bang_gia("B", None, LOI_SUAT_B),
+    ], ignore_index=True)
+
+    ket_qua = tao_bo(so_phien=4).tinh(bang).set_index("nganh")
+
+    assert set(ket_qua.index) == {"X", "UNCLASSIFIED"}
+    assert ket_qua["dong_gop_pct"].sum() == pytest.approx(100)
+
+
+def test_tinh_khong_sua_bang_dau_vao_va_ket_qua_lap_lai(bang_hai_nganh: pd.DataFrame) -> None:
+    truoc = bang_hai_nganh.copy(deep=True)
+    bo = tao_bo(so_phien=4)
+
+    lan_mot = bo.tinh(bang_hai_nganh)
+    lan_hai = bo.tinh(bang_hai_nganh)
+
+    pd.testing.assert_frame_equal(bang_hai_nganh, truoc)
+    pd.testing.assert_frame_equal(lan_mot, lan_hai)
+
+
+def test_ket_luan_neu_nganh_dau_ty_le_ty_trong_va_dong_gop_am(
+    bang_hai_nganh: pd.DataFrame,
+) -> None:
+    ket_qua = tao_bo(so_phien=4).tinh(bang_hai_nganh)
+
+    cau = BoRuiRo.ket_luan(ket_qua)
+
+    assert "Ngành X đứng đầu" in cau
+    assert "133.3%" in cau
+    assert "tỷ trọng bình quân 50.0%" in cau
+    assert "Y (-33.3%)" in cau
+
+
+def test_tom_tat_co_du_khoa_de_ghi_json(bang_hai_nganh: pd.DataFrame) -> None:
+    ket_qua = BoRuiRo.tom_tat(tao_bo(so_phien=4).tinh(bang_hai_nganh))
+
+    assert ket_qua["nganh_dong_gop_cao_nhat"] == "X"
+    assert ket_qua["dong_gop_cao_nhat_pct"] == pytest.approx(400 / 3)
+    assert ket_qua["so_nganh_dong_gop_am"] == 1
+    assert ket_qua["so_phien_danh_muc"] == 4
+    assert ket_qua["tong_dong_gop_pct"] == pytest.approx(100)
+
+
+def test_tinh_bao_loi_bang_rong(bang_hai_nganh: pd.DataFrame) -> None:
+    with pytest.raises(DuLieuError, match="Bảng giá rỗng"):
+        tao_bo().tinh(bang_hai_nganh.iloc[:0])
+
+
+def test_tinh_bao_loi_thieu_cot(bang_hai_nganh: pd.DataFrame) -> None:
+    with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: nganh"):
+        tao_bo().tinh(bang_hai_nganh.drop(columns="nganh"))
+
+
+def test_tinh_bao_loi_khi_toan_bo_gia_bi_thieu(bang_hai_nganh: pd.DataFrame) -> None:
+    with pytest.raises(DuLieuError, match="gia_dong_cua toàn giá trị thiếu"):
+        tao_bo().tinh(bang_hai_nganh.assign(gia_dong_cua=np.nan))
+
+
+def test_tinh_bao_loi_khoa_ma_ngay_trung(bang_hai_nganh: pd.DataFrame) -> None:
+    bang = pd.concat([bang_hai_nganh, bang_hai_nganh.iloc[:1]], ignore_index=True)
+
+    with pytest.raises(DuLieuError, match="duy nhất"):
+        tao_bo().tinh(bang)
+
+
+def test_tinh_bao_loi_khi_khong_du_phien(bang_hai_nganh: pd.DataFrame) -> None:
+    with pytest.raises(DuLieuError, match="cần tối thiểu 50 phiên"):
+        tao_bo(so_phien=50).tinh(bang_hai_nganh)
+
+
+@pytest.mark.parametrize(
+    "khoa, gia_tri",
+    [("minimum_portfolio_symbols", 1), ("minimum_daily_returns", "120"),
+     ("variance_tolerance", -1.0)],
+)
+def test_khoi_tao_bao_loi_khi_nguong_cau_hinh_sai(khoa: str, gia_tri: object) -> None:
+    with pytest.raises(DuLieuError, match=khoa):
+        tao_bo(**{khoa: gia_tri})

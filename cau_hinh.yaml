@@ -188,6 +188,10 @@ analysis:
   trading_days_per_year: 252
   minimum_daily_returns: 120
   minimum_symbols_per_cell: 2
+  minimum_portfolio_symbols: 2
+  variance_tolerance: 1.0e-12
+  figure_dpi: 150
+  figure_minimum_years: 3
   annual_endpoint_window: 5
   seed: 20262
   price_columns: [ma, ngay, san, nganh, gia_dong_cua]
