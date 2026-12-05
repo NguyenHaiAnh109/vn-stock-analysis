@@ -290,3 +290,213 @@ def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
         DuLieuError: Khi lược đồ, dữ liệu hoặc cấu hình không hợp lệ.
     """
     return BoPhanTich(CauHinh()).tra_loi_cau_hoi(df)
+
+################quanghungcode tiep nha
+NHAN_CHUA_PHAN_NGANH = "UNCLASSIFIED"
+COT_RUI_RO = {"ma", "ngay", "nganh", GIA}
+COT_DONG_GOP = [
+    "nganh", "so_ma", "ty_trong_binh_quan_pct", "dong_gop_pct", "hang", "trang_thai",
+]
+ 
+ 
+class BoRuiRo:
+    """Tách phương sai lợi suất của danh mục mẫu thành đóng góp của từng ngành (nhiệm vụ 3)."""
+ 
+    def __init__(self, cau_hinh: CauHinh) -> None:
+        """Đọc các ngưỡng của khâu rủi ro từ mục analysis.
+ 
+        Tham so:
+            cau_hinh: Cấu hình của đồ án.
+        Ngoai le:
+            DuLieuError: Khi ngưỡng thiếu, sai kiểu hoặc không đạt giá trị tối thiểu.
+        """
+        self._cau_hinh = cau_hinh
+        self._so_ma = self._so_nguyen("minimum_portfolio_symbols", 2)
+        self._so_phien = self._so_nguyen("minimum_daily_returns", 2)
+        self._dung_sai = self._so_thuc("variance_tolerance")
+ 
+    def _so_nguyen(self, khoa: str, toi_thieu: int) -> int:
+        gia_tri = self._cau_hinh.phan_tich.get(khoa)
+        if type(gia_tri) is not int or gia_tri < toi_thieu:
+            raise DuLieuError(f"analysis.{khoa} phải là số nguyên từ {toi_thieu} trở lên")
+        return gia_tri
+ 
+    def _so_thuc(self, khoa: str) -> float:
+        gia_tri = self._cau_hinh.phan_tich.get(khoa)
+        if type(gia_tri) not in (int, float) or not np.isfinite(gia_tri) or gia_tri < 0:
+            raise DuLieuError(f"analysis.{khoa} phải là số không âm")
+        return float(gia_tri)
+ 
+    def tinh(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Tính đóng góp phương sai theo ngành của danh mục mẫu trọng số bằng nhau.
+ 
+        Mỗi phiên, danh mục giữ trọng số bằng nhau cho các mã có lợi suất hợp lệ.
+        Lợi suất phần của ngành k là tổng lợi suất của các mã trong ngành chia cho số
+        mã của danh mục, nên các phần ngành cộng lại đúng bằng lợi suất danh mục.
+        Đóng góp của ngành k là hiệp phương sai của phần ngành với lợi suất danh mục
+        chia cho phương sai danh mục. Mọi ngành dùng chung một tập phiên.
+ 
+        Tham so:
+            df: Bảng giá theo phiên đã làm sạch (cần ma, ngay, nganh, gia_dong_cua;
+                cột phien, nếu có, là số thứ tự phiên chung).
+        Tra ve:
+            Một dòng mỗi ngành, đơn vị phần trăm, xếp giảm dần theo đóng góp. Đóng góp
+            âm được giữ nguyên; phương sai bằng 0 cho đóng góp thiếu và trạng thái
+            phuong_sai_bang_0. Số phiên và phương sai nằm trong attrs.
+        Ngoai le:
+            DuLieuError: Bảng rỗng, thiếu cột, khóa không hợp lệ, toàn bộ giá sai hoặc
+                không đủ phiên có đủ số mã tối thiểu.
+        """
+        bang = self._chuan_bi(df)
+        loi_suat = self._ma_tran_loi_suat(bang)
+        nganh = self._nganh_theo_ma(bang).reindex(loi_suat.columns).to_numpy(dtype=object)
+ 
+        co_gia = loi_suat.notna()
+        so_ma_phien = co_gia.sum(axis=1)
+        dung = so_ma_phien.ge(self._so_ma)
+        if int(dung.sum()) < self._so_phien:
+            raise DuLieuError(
+                f"Chỉ có {int(dung.sum())} phiên với ít nhất {self._so_ma} mã có lợi suất, "
+                f"cần tối thiểu {self._so_phien} phiên"
+            )
+        so_phien_thieu_ma = int((so_ma_phien.gt(0) & ~dung).sum())
+        loi_suat, co_gia, so_ma_phien = loi_suat.loc[dung], co_gia.loc[dung], so_ma_phien[dung]
+ 
+        phan_nganh = loi_suat.fillna(0.0).T.groupby(nganh).sum().T.div(so_ma_phien, axis=0)
+        trong_so = co_gia.T.groupby(nganh).sum().T.div(so_ma_phien, axis=0)
+        loi_suat_dm = phan_nganh.sum(axis=1)
+        phuong_sai = float(loi_suat_dm.var(ddof=1))
+ 
+        ket_qua = pd.DataFrame({
+            "so_ma": pd.Series(co_gia.any(axis=0).to_numpy()).groupby(nganh).sum().astype(int),
+            "ty_trong_binh_quan_pct": trong_so.mean().mul(100),
+        })
+        hop_le = phuong_sai > self._dung_sai
+        if hop_le:
+            hiep = phan_nganh.apply(lambda cot: cot.cov(loi_suat_dm))
+            ket_qua["dong_gop_pct"] = hiep.div(phuong_sai).mul(100)
+        else:
+            ket_qua["dong_gop_pct"] = np.nan
+        ket_qua["hang"] = ket_qua["dong_gop_pct"].rank(ascending=False, method="min")
+        ket_qua["hang"] = ket_qua["hang"].astype("Int64")
+        ket_qua["trang_thai"] = "hop_le" if hop_le else "phuong_sai_bang_0"
+        ket_qua = ket_qua.rename_axis("nganh").reset_index()
+        ket_qua = ket_qua.sort_values(
+            ["dong_gop_pct", "nganh"], ascending=[False, True], na_position="last"
+        ).reset_index(drop=True)[COT_DONG_GOP]
+ 
+        if hop_le and not self.kiem_tra_tong(ket_qua):
+            raise DuLieuError("Tổng đóng góp các ngành lệch khỏi 100%")
+        ket_qua.attrs.update({
+            "so_phien": int(len(loi_suat)),
+            "so_phien_bi_loai_thieu_ma": so_phien_thieu_ma,
+            "so_ma_danh_muc": int(co_gia.any(axis=0).sum()),
+            "phuong_sai_danh_muc": phuong_sai,
+        })
+        return ket_qua
+ 
+    def _chuan_bi(self, df: pd.DataFrame) -> pd.DataFrame:
+        kiem_tra_cot(df, COT_RUI_RO)
+        if df.empty:
+            raise DuLieuError("Bảng giá rỗng")
+ 
+        cot_tuy_chon = [cot for cot in ("phien",) if cot in df.columns]
+        bang = df[[*sorted(COT_RUI_RO), *cot_tuy_chon]].copy()
+        bang["ngay"] = (
+            pd.to_datetime(bang["ngay"], errors="coerce", format="mixed", utc=True)
+            .dt.tz_convert(None).dt.normalize()
+        )
+        for cot in ("ma", "nganh"):
+            bang[cot] = bang[cot].astype("string").str.strip().str.upper().replace("", pd.NA)
+        if bang[["ma", "ngay"]].isna().any().any() or bang.duplicated(["ma", "ngay"]).any():
+            raise DuLieuError("Khóa ma–ngay phải đầy đủ và duy nhất")
+ 
+        if "phien" in bang:
+            phien = pd.to_numeric(bang["phien"], errors="coerce")
+            if not (np.isfinite(phien) & phien.ge(0) & phien.mod(1).eq(0)).fillna(False).all():
+                raise DuLieuError("Cột phien phải chứa số thứ tự phiên nguyên không âm")
+            bang["phien"] = phien
+        else:
+            bang["phien"] = pd.factorize(bang["ngay"], sort=True)[0]
+ 
+        gia = pd.to_numeric(bang[GIA], errors="coerce")
+        bang[GIA] = gia.where(np.isfinite(gia) & gia.gt(0))
+        if bang[GIA].isna().all():
+            raise DuLieuError("Cột gia_dong_cua toàn giá trị thiếu hoặc không hợp lệ")
+        return bang.sort_values(["ma", "phien"])
+ 
+    @staticmethod
+    def _ma_tran_loi_suat(bang: pd.DataFrame) -> pd.DataFrame:
+        nhom = bang.groupby("ma")
+        lien_tiep = nhom["phien"].diff().eq(1)
+        loi_suat = bang[GIA].div(nhom[GIA].shift()).sub(1)
+        bang = bang.assign(loi_suat=loi_suat.where(lien_tiep & np.isfinite(loi_suat)))
+        return bang.pivot(index="phien", columns="ma", values="loi_suat")
+ 
+    @staticmethod
+    def _nganh_theo_ma(bang: pd.DataFrame) -> pd.Series:
+        nhom = bang.groupby("ma")["nganh"]
+        nganh = nhom.first().where(nhom.nunique().le(1))
+        return nganh.fillna(NHAN_CHUA_PHAN_NGANH)
+ 
+    @staticmethod
+    def kiem_tra_tong(bang: pd.DataFrame, dung_sai_pct: float = 1e-6) -> bool:
+        """Kiểm tra tổng đóng góp các ngành xấp xỉ 100%.
+ 
+        Tham so:
+            bang: Kết quả của tinh.
+            dung_sai_pct: Sai số tuyệt đối cho phép, tính bằng điểm phần trăm.
+        Tra ve:
+            True nếu tổng đóng góp cách 100 không quá dung_sai_pct; False nếu không,
+            kể cả khi đóng góp thiếu.
+        """
+        tong = bang["dong_gop_pct"].sum(skipna=False)
+        return bool(np.isfinite(tong) and abs(tong - 100.0) <= dung_sai_pct)
+ 
+    @staticmethod
+    def ket_luan(bang: pd.DataFrame) -> str:
+        """Viết câu kết luận: ngành đứng đầu, tỷ lệ đóng góp và tỷ trọng bình quân.
+ 
+        Tham so:
+            bang: Kết quả của tinh.
+        Tra ve:
+            Câu kết luận; nêu thêm các ngành có đóng góp âm nếu có.
+        """
+        if bang["dong_gop_pct"].isna().all():
+            return (
+                "Không kết luận được: phương sai của danh mục mẫu bằng 0 "
+                "nên đóng góp của các ngành không xác định."
+            )
+        dau = bang.loc[bang["dong_gop_pct"].idxmax()]
+        cau = (
+            f"Ngành {dau['nganh']} đứng đầu, đóng góp {dau['dong_gop_pct']:.1f}% phương sai "
+            f"của danh mục mẫu, so với tỷ trọng bình quân {dau['ty_trong_binh_quan_pct']:.1f}%."
+        )
+        am = bang.loc[bang["dong_gop_pct"].lt(0)]
+        if not am.empty:
+            cac_nganh = ", ".join(f"{d.nganh} ({d.dong_gop_pct:.1f}%)" for d in am.itertuples())
+            cau += f" Các ngành có đóng góp âm, tức làm giảm phương sai danh mục: {cac_nganh}."
+        return cau
+ 
+    @staticmethod
+    def tom_tat(bang: pd.DataFrame) -> dict[str, object]:
+        """Gom số liệu của nhiệm vụ 3 thành từ điển có thể ghi vào JSON.
+ 
+        Tham so:
+            bang: Kết quả của tinh.
+        Tra ve:
+            Từ điển số liệu; không có khóa về ngành đứng đầu khi phương sai bằng 0.
+        """
+        ket_qua: dict[str, object] = {
+            "so_phien_danh_muc": int(bang.attrs["so_phien"]),
+            "so_ma_danh_muc": int(bang.attrs["so_ma_danh_muc"]),
+            "so_nganh_dong_gop_am": int(bang["dong_gop_pct"].lt(0).sum()),
+            "tong_dong_gop_pct": float(bang["dong_gop_pct"].sum(skipna=False)),
+        }
+        if bang["dong_gop_pct"].notna().any():
+            dau = bang.loc[bang["dong_gop_pct"].idxmax()]
+            ket_qua["nganh_dong_gop_cao_nhat"] = str(dau["nganh"])
+            ket_qua["dong_gop_cao_nhat_pct"] = float(dau["dong_gop_pct"])
+            ket_qua["ty_trong_binh_quan_nganh_dau_pct"] = float(dau["ty_trong_binh_quan_pct"])
+        return ket_qua
+ 
