@@ -151,7 +151,8 @@ class BoPhanTich:
             theo: Danh sách cột nhóm lấy từ ma, nganh, san, nam.
         Tra ve:
             Trung vị và số mã hợp lệ riêng cho từng chỉ tiêu. Trung vị thiếu
-            khi nhóm có ít mã hơn ngưỡng cấu hình.
+            khi nhóm có ít mã hơn ngưỡng cấu hình. Nếu nhóm theo sàn, chỉ
+            tính các mã–năm có sàn đã xác minh từ lịch sử niêm yết.
         Ngoai le:
             DuLieuError: Bảng đầu vào hoặc danh sách cột nhóm không hợp lệ.
         """
@@ -161,6 +162,8 @@ class BoPhanTich:
         return self._tong_hop(self.theo_ma_nam(df), theo)
 
     def _tong_hop(self, ma_nam: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
+        if "san" in theo:
+            ma_nam = ma_nam.loc[ma_nam["san_da_xac_minh"]]
         bang = ma_nam.assign(
             ma_loi_suat=ma_nam["ma"].where(ma_nam["loi_suat_nam_pct"].notna()),
             ma_bien_dong=ma_nam["ma"].where(ma_nam["bien_dong_nam_pct"].notna()),
@@ -499,4 +502,28 @@ class BoRuiRo:
             ket_qua["dong_gop_cao_nhat_pct"] = float(dau["dong_gop_pct"])
             ket_qua["ty_trong_binh_quan_nganh_dau_pct"] = float(dau["ty_trong_binh_quan_pct"])
         return ket_qua
- 
+
+
+if __name__ == "__main__":
+    from .nap import tao_bo_nap
+
+    cau_hinh = CauHinh()
+    tep_gia = cau_hinh.duong_dan("processed") / "gia_sach_theo_phien.csv"
+    gia = pd.read_csv(tep_gia, parse_dates=["ngay"])
+    # Gán lại sàn cho bản trong bộ nhớ để chỉ dùng nhãn đã xác minh.
+    gia[["san", "nguon_san"]] = pd.NA
+    tao_bo_nap(cau_hinh)._gan_lich_su(gia, cau_hinh.duong_dan("listing_history"))
+
+    phan_tich = BoPhanTich(cau_hinh)
+    bang_1 = phan_tich.tong_hop(gia, KHOA_NGANH_SAN_NAM)
+    bang_2 = phan_tich.phan_hoa(gia)
+
+    print("Bảng 1 — Lợi suất và biến động theo ngành–sàn–năm")
+    print(bang_1.to_string(index=False))
+    print("\nBảng 2 — Mức phân hóa theo năm")
+    print(bang_2.to_string(index=False))
+
+    trang_thai = bang_2["trang_thai"]
+    so_nam_nganh_manh_hon = trang_thai.eq("nganh_manh_hon").sum()
+    so_nam_du_du_lieu = trang_thai.ne("thieu_du_lieu").sum()
+    print(f"\nTrong {so_nam_du_du_lieu} năm dữ liệu có {so_nam_nganh_manh_hon} năm phân hóa theo ngành mạnh hơn")
