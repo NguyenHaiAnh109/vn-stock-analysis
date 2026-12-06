@@ -1,294 +1,268 @@
-"""Vẽ ba hình kết quả: lợi suất và biến động, mức phân hóa, đóng góp phương sai."""
+"""Vẽ ba biểu đồ tổng hợp kết quả phân tích HOSE–HNX (2016–2025)."""
 
-from abc import ABC, abstractmethod
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
 
 from .cau_hinh import CauHinh
 from .lop_co_so import DuLieuError, kiem_tra_cot
-from .phan_tich import KHOA_NGANH_SAN_NAM, BoPhanTich, BoRuiRo
 
-DPI_TOI_THIEU = 150
-MAU_SAN = {"HOSE": "#0072B2", "HNX": "#E69F00"}
-MAU_DUONG = "#009E73"
-MAU_AM = "#D55E00"
+COT_B1 = {"nganh", "san", "nam", "trung_vi_loi_suat_pct", "trung_vi_bien_dong_pct"}
+COT_B2 = {"nam", "so_nganh_chung", "giua_san_diem_pct", "giua_nganh_diem_pct", "trang_thai"}
+COT_B3 = {"nganh", "ty_trong_binh_quan_pct", "dong_gop_pct"}
 
-
-class Hinh(ABC):
-    """Giao diện chung: mỗi hình nhận một bảng kết quả, dựng Figure và lưu PNG."""
-
-    ten_tep: str = ""
-    cot_bat_buoc: frozenset[str] = frozenset()
-
-    def __init__(self, bang: pd.DataFrame, dpi: int = DPI_TOI_THIEU) -> None:
-        """Nhận bảng kết quả đã tính.
-
-        Tham so:
-            bang: Bảng dữ liệu của hình.
-            dpi: Độ phân giải khi lưu, không thấp hơn 150.
-        Ngoai le:
-            DuLieuError: Bảng rỗng, thiếu cột bắt buộc hoặc dpi quá thấp.
-        """
-        kiem_tra_cot(bang, set(self.cot_bat_buoc))
-        if bang.empty:
-            raise DuLieuError(f"{type(self).__name__}: Bảng dữ liệu rỗng")
-        if type(dpi) is not int or dpi < DPI_TOI_THIEU:
-            raise DuLieuError(f"dpi phải là số nguyên từ {DPI_TOI_THIEU} trở lên")
-        self._bang = bang.copy()
-        self._dpi = dpi
-
-    @abstractmethod
-    def dung(self) -> Figure:
-        """Dựng Figure của hình, chưa ghi ra tệp.
-
-        Tra ve:
-            Đối tượng Figure đủ nhãn trục, đơn vị và chú giải.
-        """
-
-    def luu(self, thu_muc_ra: Path) -> Path:
-        """Dựng hình và lưu thành PNG trong thư mục đích.
-
-        Tham so:
-            thu_muc_ra: Thư mục chứa tệp PNG, tự tạo nếu chưa có.
-        Tra ve:
-            Đường dẫn tệp PNG đã ghi.
-        """
-        hinh = self.dung()
-        thu_muc_ra.mkdir(parents=True, exist_ok=True)
-        duong_dan = thu_muc_ra / self.ten_tep
-        hinh.savefig(duong_dan, dpi=self._dpi)
-        return duong_dan
-
-    def __len__(self) -> int:
-        """Trả về số dòng của bảng đang vẽ."""
-        return len(self._bang)
-
-    def __repr__(self) -> str:
-        """Trả về tên hình, số dòng dữ liệu và độ phân giải."""
-        return f"{type(self).__name__}(so_dong={len(self)}, dpi={self._dpi})"
+MAU_HOSE = "#1f5a8a"
+MAU_HNX = "#d96b27"
+MAU_NGANH = "#2e7d32"
+MAU_RUI_RO_CAO = "#c62828"
+MAU_RUI_RO_THUONG = "#3b76a8"
+MAU_RUI_RO_AM = "#2e7d32"
 
 
-class HinhLoiSuatBienDong(Hinh):
-    """Hình 1: lợi suất và biến động theo ngành–sàn, mỗi thước đo một panel riêng."""
+def _chuan_bi_duong_dan(duong_dan: str | Path) -> Path:
+    p = Path(duong_dan)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
 
-    ten_tep = "h1_loi_suat_bien_dong_nganh_san.png"
-    cot_bat_buoc = frozenset({
-        "nganh", "san", "nam", "trung_vi_loi_suat_pct", "trung_vi_bien_dong_pct",
-    })
 
-    def __init__(
-        self, bang: pd.DataFrame, dpi: int = DPI_TOI_THIEU, so_nam_toi_thieu: int = 3,
-    ) -> None:
-        """Nhận bảng ngành–sàn–năm và số năm tối thiểu để vẽ một nhóm.
+def _cau_hinh_font() -> None:
+    plt.rcParams["axes.unicode_minus"] = False
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "sans-serif"]
 
-        Tham so:
-            bang: Bảng tổng hợp theo ngành, sàn, năm.
-            dpi: Độ phân giải khi lưu.
-            so_nam_toi_thieu: Nhóm có ít năm đủ mẫu hơn mức này không được vẽ.
-        Ngoai le:
-            DuLieuError: Bảng không hợp lệ hoặc số năm tối thiểu nhỏ hơn 1.
-        """
-        super().__init__(bang, dpi)
-        if type(so_nam_toi_thieu) is not int or so_nam_toi_thieu < 1:
-            raise DuLieuError("so_nam_toi_thieu phải là số nguyên từ 1 trở lên")
-        self._so_nam = so_nam_toi_thieu
 
-    def tong_hop_nhom(self, cot: str) -> pd.DataFrame:
-        """Gộp một thước đo qua các năm cho từng nhóm ngành–sàn.
+def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path) -> Path:
+    """Hình 1: So sánh trung vị lợi suất và biến động năm theo ngành–sàn (từ bảng B1)."""
+    kiem_tra_cot(b1, COT_B1)
+    if b1.empty:
+        raise DuLieuError("Bảng B1 rỗng, không thể vẽ Hình 1")
 
-        Tham so:
-            cot: Tên cột thước đo trong bảng đầu vào.
-        Tra ve:
-            Trung vị, nhỏ nhất, lớn nhất qua các năm và số năm có số liệu; chỉ gồm
-            nhóm đủ số năm tối thiểu.
-        """
-        nhom = self._bang.dropna(subset=[cot]).groupby(["nganh", "san"])[cot]
-        gop = nhom.agg(giua="median", thap="min", cao="max", so_nam="count")
-        return gop.loc[gop["so_nam"].ge(self._so_nam)]
+    du_lieu = b1.copy()
+    du_lieu["nganh"] = du_lieu["nganh"].astype(str).str.strip()
+    du_lieu["san"] = du_lieu["san"].astype(str).str.strip().str.upper()
 
-    def dung(self) -> Figure:
-        """Dựng hai panel cột nhóm HOSE–HNX: lợi suất ở trên, biến động ở dưới."""
-        hinh = Figure(figsize=(11, 9), layout="constrained")
-        hinh.get_layout_engine().set(rect=(0, 0.05, 1, 0.95))
-        truc = hinh.subplots(2, 1, sharex=True)
-        cho = [
-            ("trung_vi_loi_suat_pct", "Lợi suất quy đổi năm (%/năm)"),
-            ("trung_vi_bien_dong_pct", "Biến động quy đổi năm (%/năm)"),
-        ]
-        gop = [self.tong_hop_nhom(cot) for cot, _ in cho]
-        cac_nganh = sorted({nganh for bang in gop for nganh in bang.index.get_level_values(0)})
-        for ax, bang, (_, nhan) in zip(truc, gop, cho):
-            self._ve_panel(ax, bang, cac_nganh, nhan)
-        truc[1].set_xticks(range(len(cac_nganh)), cac_nganh, rotation=30, ha="right")
-        truc[1].set_xlabel("Ngành (ICB cấp 1)")
-        hinh.suptitle("Lợi suất và biến động theo ngành và sàn, giai đoạn 2016–2025")
-        hinh.text(
-            0.01, 0.01,
-            "Cột: trung vị qua các năm của trung vị nhóm. Thanh sai số: nhỏ nhất–lớn nhất "
-            f"qua các năm. Chỉ vẽ nhóm có ít nhất {self._so_nam} năm đủ mẫu.",
-            fontsize=8, ha="left", va="bottom",
+    tong_hop = (
+        du_lieu.groupby(["nganh", "san"], as_index=False)
+        .agg(
+            loi_suat=("trung_vi_loi_suat_pct", "median"),
+            bien_dong=("trung_vi_bien_dong_pct", "median"),
         )
-        return hinh
+    )
+    tong_hop = tong_hop.dropna(subset=["loi_suat", "bien_dong"], how="all")
+    cac_nganh = sorted(tong_hop["nganh"].unique())
+    if not cac_nganh:
+        raise DuLieuError("Không có dữ liệu ngành hợp lệ trong bảng B1")
 
-    @staticmethod
-    def _ve_panel(ax: Axes, gop: pd.DataFrame, cac_nganh: list[str], nhan_y: str) -> None:
-        rong = 0.38
-        for chi_so, san in enumerate(MAU_SAN):
-            dong = [
-                (i, gop.loc[(nganh, san)])
-                for i, nganh in enumerate(cac_nganh) if (nganh, san) in gop.index
-            ]
-            if not dong:
-                continue
-            vi_tri = np.array([i for i, _ in dong]) + (chi_so - 0.5) * rong
-            giua = np.array([d["giua"] for _, d in dong])
-            sai_so = [
-                giua - np.array([d["thap"] for _, d in dong]),
-                np.array([d["cao"] for _, d in dong]) - giua,
-            ]
-            ax.bar(vi_tri, giua, width=rong, color=MAU_SAN[san], label=san,
-                   yerr=sai_so, capsize=3, error_kw={"elinewidth": 1})
-        ax.axhline(0, color="black", linewidth=0.8)
-        ax.set_ylabel(nhan_y)
-        ax.grid(axis="y", alpha=0.3)
-        if ax.containers:
-            ax.legend(title="Sàn")
+    ls_pivot = tong_hop.pivot(index="nganh", columns="san", values="loi_suat").reindex(cac_nganh)
+    bd_pivot = tong_hop.pivot(index="nganh", columns="san", values="bien_dong").reindex(cac_nganh)
+    # Sắp xếp ngành theo trung bình độ biến động tăng dần từ dưới lên trên
+    thu_tu = bd_pivot.mean(axis=1, skipna=True).sort_values(ascending=True).index.tolist()
+    ls_pivot = ls_pivot.reindex(thu_tu)
+    bd_pivot = bd_pivot.reindex(thu_tu)
+
+    _cau_hinh_font()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, max(5.5, 0.55 * len(thu_tu) + 1.8)), sharey=True)
+    y = np.arange(len(thu_tu))
+    h = 0.36
+
+    for ax, bang, nhan_x, tieu_de_con in [
+        (ax1, ls_pivot, "Trung vị lợi suất năm (%)", "A. Trung vị lợi suất năm theo ngành – sàn"),
+        (ax2, bd_pivot, "Trung vị biến động năm (%)", "B. Trung vị độ biến động năm theo ngành – sàn"),
+    ]:
+        hose_vals = bang["HOSE"].to_numpy(dtype=float) if "HOSE" in bang.columns else np.full(len(thu_tu), np.nan)
+        hnx_vals = bang["HNX"].to_numpy(dtype=float) if "HNX" in bang.columns else np.full(len(thu_tu), np.nan)
+
+        bars_hose = ax.barh(y + h / 2, np.nan_to_num(hose_vals, nan=0.0), height=h, color=MAU_HOSE, label="HOSE")
+        bars_hnx = ax.barh(y - h / 2, np.nan_to_num(hnx_vals, nan=0.0), height=h, color=MAU_HNX, label="HNX")
+
+        for idx, (val_hose, val_hnx) in enumerate(zip(hose_vals, hnx_vals)):
+            if np.isfinite(val_hose):
+                offset = 0.8 if val_hose >= 0 else -0.8
+                ha = "left" if val_hose >= 0 else "right"
+                ax.text(val_hose + offset, y[idx] + h / 2, f"{val_hose:.1f}%", va="center", ha=ha, fontsize=8.5, color="#1a1a1a")
+            else:
+                bars_hose[idx].set_alpha(0.0)
+            if np.isfinite(val_hnx):
+                offset = 0.8 if val_hnx >= 0 else -0.8
+                ha = "left" if val_hnx >= 0 else "right"
+                ax.text(val_hnx + offset, y[idx] - h / 2, f"{val_hnx:.1f}%", va="center", ha=ha, fontsize=8.5, color="#1a1a1a")
+            else:
+                bars_hnx[idx].set_alpha(0.0)
+
+        ax.axvline(0, color="#666666", linewidth=0.9, linestyle="--")
+        ax.set_xlabel(nhan_x, fontsize=10, fontweight="bold")
+        ax.set_title(tieu_de_con, fontsize=11, fontweight="bold", pad=10)
+        ax.grid(axis="x", linestyle=":", alpha=0.5)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+        vals_all = np.concatenate([hose_vals[np.isfinite(hose_vals)], hnx_vals[np.isfinite(hnx_vals)]])
+        if len(vals_all) > 0:
+            vmin, vmax = min(0.0, float(vals_all.min())), max(0.0, float(vals_all.max()))
+            pad = max(5.0, (vmax - vmin) * 0.22)
+            ax.set_xlim(vmin - (pad if vmin < 0 else 2.0), vmax + pad)
+
+    ax1.set_yticks(y)
+    ax1.set_yticklabels(thu_tu, fontsize=9.5, fontweight="bold")
+    from matplotlib.patches import Patch
+    ax2.legend(
+        handles=[Patch(facecolor=MAU_HOSE, label="HOSE"), Patch(facecolor=MAU_HNX, label="HNX")],
+        title="Sàn giao dịch",
+        loc="lower right",
+        frameon=True,
+    )
+    fig.suptitle(
+        "Hình 1: So sánh lợi suất và độ biến động theo ngành – sàn (trung vị giai đoạn 2016–2025)",
+        fontsize=13,
+        fontweight="bold",
+        y=0.98,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+
+    out = _chuan_bi_duong_dan(duong_dan)
+    fig.savefig(out, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
+def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path) -> Path:
+    """Hình 2: So sánh thước đo phân hóa giữa sàn và giữa ngành qua các năm (từ bảng B2)."""
+    kiem_tra_cot(b2, COT_B2)
+    if b2.empty:
+        raise DuLieuError("Bảng B2 rỗng, không thể vẽ Hình 2")
+
+    du_lieu = b2.sort_values("nam").reset_index(drop=True)
+    nam = du_lieu["nam"].to_numpy()
+    giua_san = pd.to_numeric(du_lieu["giua_san_diem_pct"], errors="coerce").to_numpy()
+    giua_nganh = pd.to_numeric(du_lieu["giua_nganh_diem_pct"], errors="coerce").to_numpy()
+
+    _cau_hinh_font()
+    fig, ax = plt.subplots(figsize=(11.5, 5.8))
+    x = np.arange(len(nam))
+    w = 0.36
+
+    ax.bar(x - w / 2, np.nan_to_num(giua_san, nan=0.0), width=w, color=MAU_HOSE, label="Phân hóa giữa sàn (HOSE vs HNX)")
+    ax.bar(x + w / 2, np.nan_to_num(giua_nganh, nan=0.0), width=w, color=MAU_NGANH, label="Phân hóa giữa ngành (trong cùng sàn)")
+
+    for i, (vs, vn) in enumerate(zip(giua_san, giua_nganh)):
+        if np.isfinite(vs):
+            ax.text(x[i] - w / 2, vs + 0.3, f"{vs:.2f}", ha="center", va="bottom", fontsize=8.5, color=MAU_HOSE, fontweight="bold")
+        if np.isfinite(vn):
+            ax.text(x[i] + w / 2, vn + 0.3, f"{vn:.2f}", ha="center", va="bottom", fontsize=8.5, color=MAU_NGANH, fontweight="bold")
+
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(int(n)) for n in nam], fontsize=10)
+    ax.set_xlabel("Năm", fontsize=10.5, fontweight="bold")
+    ax.set_ylabel("Mức chênh lệch độ biến động (điểm %)", fontsize=10.5, fontweight="bold")
+    ax.set_title(
+        "Hình 2: So sánh hai thước đo phân hóa độ biến động qua các năm (2016–2025)",
+        fontsize=12.5,
+        fontweight="bold",
+        pad=14,
+    )
+    ymax = np.nanmax(np.concatenate([giua_san, giua_nganh])) if np.any(np.isfinite(np.concatenate([giua_san, giua_nganh]))) else 10.0
+    ax.set_ylim(0, float(ymax) * 1.18)
+    ax.grid(axis="y", linestyle=":", alpha=0.5)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="upper right", frameon=True, fontsize=9.5)
+
+    fig.tight_layout()
+    out = _chuan_bi_duong_dan(duong_dan)
+    fig.savefig(out, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
+def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path) -> Path:
+    """Hình 3: Xếp hạng tỷ lệ đóng góp phương sai theo ngành (từ bảng B3)."""
+    kiem_tra_cot(b3, COT_B3)
+    if b3.empty:
+        raise DuLieuError("Bảng B3 rỗng, không thể vẽ Hình 3")
+
+    du_lieu = b3.dropna(subset=["dong_gop_pct"]).copy()
+    if du_lieu.empty:
+        raise DuLieuError("Không có giá trị đóng góp phương sai hợp lệ để vẽ Hình 3")
+
+    du_lieu = du_lieu.sort_values("dong_gop_pct", ascending=True).reset_index(drop=True)
+    nganh = du_lieu["nganh"].astype(str).tolist()
+    dong_gop = du_lieu["dong_gop_pct"].to_numpy(dtype=float)
+    ty_trong = du_lieu["ty_trong_binh_quan_pct"].to_numpy(dtype=float)
+
+    _cau_hinh_font()
+    fig, ax = plt.subplots(figsize=(11.5, max(5.2, 0.52 * len(nganh) + 1.6)))
+    y = np.arange(len(nganh))
+
+    mau_cot = []
+    max_val = float(np.max(dong_gop))
+    for v in dong_gop:
+        if v < 0:
+            mau_cot.append(MAU_RUI_RO_AM)
+        elif np.isclose(v, max_val):
+            mau_cot.append(MAU_RUI_RO_CAO)
         else:
-            ax.text(0.5, 0.5, "Không đủ dữ liệu để vẽ", ha="center", va="center",
-                    transform=ax.transAxes)
+            mau_cot.append(MAU_RUI_RO_THUONG)
 
+    ax.barh(y, dong_gop, height=0.62, color=mau_cot, edgecolor="none")
+    ax.axvline(0, color="#555555", linewidth=0.9, linestyle="--")
 
-class HinhPhanHoa(Hinh):
-    """Hình 2: hai thước đo phân hóa biến động qua các năm, cùng đơn vị điểm phần trăm."""
-
-    ten_tep = "h2_phan_hoa_theo_nam.png"
-    cot_bat_buoc = frozenset({
-        "nam", "so_nganh_chung", "giua_san_diem_pct", "giua_nganh_diem_pct",
-    })
-
-    def dung(self) -> Figure:
-        """Dựng đường theo năm; trục tung bắt đầu từ 0 vì cả hai đều là chênh lệch tuyệt đối."""
-        bang = self._bang.sort_values("nam")
-        hinh = Figure(figsize=(10, 6), layout="constrained")
-        ax = hinh.subplots()
-        ax.plot(bang["nam"], bang["giua_san_diem_pct"], marker="o", color=MAU_SAN["HOSE"],
-                label="Giữa hai sàn, trong cùng ngành")
-        ax.plot(bang["nam"], bang["giua_nganh_diem_pct"], marker="s", color=MAU_AM,
-                label="Giữa các cặp ngành, trong cùng sàn")
-        ax.set_ylim(bottom=0)
-        ax.set_xticks(
-            bang["nam"],
-            [f"{nam}\n(n={so})" for nam, so in zip(bang["nam"], bang["so_nganh_chung"])],
-        )
-        ax.set_xlabel("Năm (n = số ngành đủ mẫu ở cả hai sàn)")
-        ax.set_ylabel("Chênh lệch tuyệt đối trung bình của biến động năm (điểm phần trăm)")
-        ax.set_title("Mức phân hóa biến động theo sàn và theo ngành (trục tung bắt đầu từ 0)")
-        ax.legend(title="Thước đo")
-        ax.grid(alpha=0.3)
-        return hinh
-
-
-class HinhDongGopPhuongSai(Hinh):
-    """Hình 3: xếp hạng đóng góp phương sai của từng ngành, giữ cả giá trị âm."""
-
-    ten_tep = "h3_dong_gop_phuong_sai_nganh.png"
-    cot_bat_buoc = frozenset({"nganh", "dong_gop_pct", "ty_trong_binh_quan_pct"})
-
-    def dung(self) -> Figure:
-        """Dựng cột ngang xếp giảm dần, chấm đen là tỷ trọng bình quân để đối chiếu."""
-        bang = self._bang.sort_values("dong_gop_pct", ascending=True, na_position="first")
-        bang = bang.reset_index(drop=True)
-        hinh = Figure(figsize=(10, 3.5 + 0.4 * len(bang)), layout="constrained")
-        ax = hinh.subplots()
-        vi_tri = np.arange(len(bang))
-        if bang["dong_gop_pct"].isna().all():
-            ax.text(0.5, 0.5, "Phương sai danh mục bằng 0: đóng góp không xác định",
-                    ha="center", va="center", transform=ax.transAxes)
+    for i, (cr, wt) in enumerate(zip(dong_gop, ty_trong)):
+        nhan = f"{cr:.2f}% (tỷ trọng: {wt:.2f}%)"
+        if cr >= 0:
+            ax.text(cr + 0.6, y[i], nhan, va="center", ha="left", fontsize=9, fontweight="bold" if np.isclose(cr, max_val) else "normal")
         else:
-            gia_tri = bang["dong_gop_pct"].fillna(0.0)
-            mau = np.where(gia_tri.lt(0), MAU_AM, MAU_DUONG)
-            ax.barh(vi_tri, gia_tri, color=mau)
-            ty_trong = bang["ty_trong_binh_quan_pct"]
-            ax.scatter(ty_trong, vi_tri, color="black", marker="D", zorder=3)
-            le = 0.015 * max(gia_tri.max(), ty_trong.max())
-            for y, v, w in zip(vi_tri, gia_tri, ty_trong):
-                ax.text(max(v, w, 0) + le, y, f"{v:.1f}%", va="center", fontsize=8)
-            chu_giai = [Patch(color=MAU_DUONG, label="Đóng góp dương (%)")]
-            if gia_tri.lt(0).any():
-                chu_giai.append(Patch(color=MAU_AM, label="Đóng góp âm (%)"))
-            chu_giai.append(Line2D([], [], color="black", marker="D", linestyle="",
-                                   label="Tỷ trọng bình quân trong danh mục (%)"))
-            ax.legend(handles=chu_giai, loc="lower right")
-        ax.axvline(0, color="black", linewidth=0.8)
-        ax.set_yticks(vi_tri, bang["nganh"])
-        ax.set_xlabel("Phần trăm (đóng góp vào phương sai danh mục; tỷ trọng bình quân)")
-        ax.set_ylabel("Ngành (ICB cấp 1)")
-        ax.set_title("Xếp hạng đóng góp phương sai của danh mục mẫu theo ngành")
-        ax.grid(axis="x", alpha=0.3)
-        return hinh
+            ax.text(cr - 0.6, y[i], nhan, va="center", ha="right", fontsize=9)
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(nganh, fontsize=9.5, fontweight="bold")
+    ax.set_xlabel("Tỷ lệ đóng góp vào phương sai danh mục mẫu (%)", fontsize=10.5, fontweight="bold")
+    ax.set_title(
+        "Hình 3: Xếp hạng tỷ lệ đóng góp phương sai theo ngành (danh mục mẫu trọng số bằng nhau)",
+        fontsize=12.5,
+        fontweight="bold",
+        pad=14,
+    )
+    vmin = min(0.0, float(np.min(dong_gop)))
+    vmax = max(0.0, float(np.max(dong_gop)))
+    ax.set_xlim(vmin - (8.0 if vmin < 0 else 1.0), vmax + 14.0)
+    ax.grid(axis="x", linestyle=":", alpha=0.5)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    from matplotlib.patches import Patch
+    chu_giai = [
+        Patch(facecolor=MAU_RUI_RO_CAO, label="Ngành đóng góp rủi ro cao nhất"),
+        Patch(facecolor=MAU_RUI_RO_THUONG, label="Các ngành đóng góp dương khác"),
+    ]
+    if np.any(dong_gop < 0):
+        chu_giai.append(Patch(facecolor=MAU_RUI_RO_AM, label="Ngành đóng góp âm (giảm phương sai)"))
+    ax.legend(handles=chu_giai, loc="lower right", frameon=True, fontsize=9)
+
+    fig.tight_layout()
+    out = _chuan_bi_duong_dan(duong_dan)
+    fig.savefig(out, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return out
 
 
-class BoBieuDo:
-    """Tính ba bảng kết quả từ bảng giá sạch rồi vẽ ba hình vào một thư mục."""
+def ve_tat_ca_bieu_do(
+    b1: pd.DataFrame,
+    b2: pd.DataFrame,
+    b3: pd.DataFrame,
+    thu_muc_ra: str | Path | None = None,
+) -> dict[str, Path]:
+    """Vẽ và lưu cả ba biểu đồ PNG vào thư mục đầu ra (mặc định: ket_qua/bieu_do)."""
+    if thu_muc_ra is None:
+        dich = CauHinh().duong_dan("results") / "bieu_do"
+    else:
+        dich = Path(thu_muc_ra)
+    dich.mkdir(parents=True, exist_ok=True)
 
-    def __init__(self, cau_hinh: CauHinh, bo_phan_tich: BoPhanTich, bo_rui_ro: BoRuiRo) -> None:
-        """Nhận các bộ tính thay vì tự tạo chúng.
-
-        Tham so:
-            cau_hinh: Cấu hình, nguồn của dpi và số năm tối thiểu.
-            bo_phan_tich: Bộ tính lợi suất, biến động và phân hóa.
-            bo_rui_ro: Bộ tính đóng góp phương sai.
-        Ngoai le:
-            DuLieuError: Khi dpi hoặc số năm tối thiểu trong cấu hình không hợp lệ.
-        """
-        phan_tich = cau_hinh.phan_tich
-        self._dpi = phan_tich.get("figure_dpi")
-        self._so_nam = phan_tich.get("figure_minimum_years")
-        if type(self._dpi) is not int or self._dpi < DPI_TOI_THIEU:
-            raise DuLieuError(f"analysis.figure_dpi phải là số nguyên từ {DPI_TOI_THIEU} trở lên")
-        if type(self._so_nam) is not int or self._so_nam < 1:
-            raise DuLieuError("analysis.figure_minimum_years phải là số nguyên từ 1 trở lên")
-        self._bo_phan_tich = bo_phan_tich
-        self._bo_rui_ro = bo_rui_ro
-
-    def ve(self, df: pd.DataFrame, thu_muc_ra: Path) -> list[Path]:
-        """Vẽ ba hình từ bảng giá đã làm sạch.
-
-        Tham so:
-            df: Bảng giá theo phiên đã làm sạch.
-            thu_muc_ra: Thư mục duy nhất được ghi.
-        Tra ve:
-            Đường dẫn ba tệp PNG theo thứ tự Hình 1, 2, 3.
-        Ngoai le:
-            DuLieuError: Bảng giá hoặc kết quả tính không hợp lệ; khi đó chưa ghi tệp nào.
-        """
-        cac_hinh = [
-            HinhLoiSuatBienDong(
-                self._bo_phan_tich.tong_hop(df, KHOA_NGANH_SAN_NAM), self._dpi, self._so_nam
-            ),
-            HinhPhanHoa(self._bo_phan_tich.phan_hoa(df), self._dpi),
-            HinhDongGopPhuongSai(self._bo_rui_ro.tinh(df), self._dpi),
-        ]
-        return [hinh.luu(thu_muc_ra) for hinh in cac_hinh]
-
-
-def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
-    """Vẽ ba hình kết quả và lưu PNG vào thư mục đầu ra.
-
-    Tham so:
-        df: Bảng giá theo phiên đã làm sạch.
-        thu_muc_ra: Thư mục chứa các tệp PNG, tự tạo nếu chưa có.
-    Tra ve:
-        Danh sách đường dẫn ba tệp PNG theo thứ tự Hình 1, 2, 3.
-    Ngoai le:
-        DuLieuError: Khi bảng giá hoặc cấu hình không hợp lệ.
-    """
-    cau_hinh = CauHinh()
-    bo = BoBieuDo(cau_hinh, BoPhanTich(cau_hinh), BoRuiRo(cau_hinh))
-    return bo.ve(df, Path(thu_muc_ra))
+    return {
+        "hinh_1": ve_hinh_1_nganh_san(b1, dich / "hinh_1_loi_suat_bien_dong_nganh_san.png"),
+        "hinh_2": ve_hinh_2_phan_hoa(b2, dich / "hinh_2_phan_hoa_theo_nam.png"),
+        "hinh_3": ve_hinh_3_dong_gop_rui_ro(b3, dich / "hinh_3_dong_gop_phuong_sai_nganh.png"),
+    }
