@@ -505,6 +505,9 @@ class BoRuiRo:
 
 
 if __name__ == "__main__":
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
     from .nap import tao_bo_nap
 
     cau_hinh = CauHinh()
@@ -515,15 +518,15 @@ if __name__ == "__main__":
     tao_bo_nap(cau_hinh)._gan_lich_su(gia, cau_hinh.duong_dan("listing_history"))
 
     phan_tich = BoPhanTich(cau_hinh)
-    bang_1 = phan_tich.tong_hop(gia, KHOA_NGANH_SAN_NAM)
-    bang_2 = phan_tich.phan_hoa(gia)
-
-    print("Bảng 1 — Lợi suất và biến động theo ngành–sàn–năm")
-    print(bang_1.to_string(index=False))
-    print("\nBảng 2 — Mức phân hóa theo năm")
-    print(bang_2.to_string(index=False))
-
-    trang_thai = bang_2["trang_thai"]
-    so_nam_nganh_manh_hon = trang_thai.eq("nganh_manh_hon").sum()
-    so_nam_du_du_lieu = trang_thai.ne("thieu_du_lieu").sum()
-    print(f"\nTrong {so_nam_du_du_lieu} năm dữ liệu có {so_nam_nganh_manh_hon} năm phân hóa theo ngành mạnh hơn")
+    cac_bang = {
+        "b1_nganh_san_nam.csv": phan_tich.tong_hop(gia, KHOA_NGANH_SAN_NAM),
+        "b2_phan_hoa_theo_nam.csv": phan_tich.phan_hoa(gia),
+    }
+    thu_muc_bang = cau_hinh.duong_dan("results") / "bang"
+    thu_muc_bang.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=thu_muc_bang) as thu_muc_tam:
+        noi_ghi_tam = Path(thu_muc_tam)
+        for ten_tep, bang in cac_bang.items():
+            bang.to_csv(noi_ghi_tam / ten_tep, index=False)
+        for ten_tep in cac_bang:
+            (noi_ghi_tam / ten_tep).replace(thu_muc_bang / ten_tep)
