@@ -151,6 +151,23 @@ def test_tong_hop_dem_rieng_khi_thieu_mau_loi_suat(bang_hai_san: pd.DataFrame) -
     assert pd.notna(dong["trung_vi_bien_dong_pct"])
 
 
+def test_nhom_theo_san_loai_ma_nam_chua_xac_minh(
+    bo_phan_tich: BoPhanTich, bang_hai_san: pd.DataFrame,
+) -> None:
+    bang = bang_hai_san.copy()
+    phien_chua_xac_minh = bang["ma"].eq("HOSE_X_0") & bang["phien"].eq(0)
+    bang.loc[phien_chua_xac_minh, "nguon_san"] = "ho_so_hien_tai"
+
+    nhom = bo_phan_tich.tong_hop(bang, COT_NHOM).set_index(COT_NHOM)
+    dong = nhom.loc[("X", "HOSE", 2024)]
+    assert dong["so_ma_loi_suat"] == dong["so_ma_bien_dong"] == 1
+    assert pd.isna(dong["trung_vi_loi_suat_pct"])
+    assert pd.isna(dong["trung_vi_bien_dong_pct"])
+    assert bo_phan_tich.tong_hop(bang, ["nam"]).iloc[0]["so_ma_loi_suat"] == 8
+    assert bo_phan_tich.phan_hoa(bang).iloc[0]["trang_thai"] == "thieu_du_lieu"
+    assert tra_loi_cau_hoi(bang)["so_ma_nam_gan_san_chua_xac_minh"] == 1
+
+
 def test_phan_hoa_tinh_hai_chenh_lech_va_chi_dung_nganh_chung(
     bo_phan_tich: BoPhanTich, bang_hai_san: pd.DataFrame,
 ) -> None:
