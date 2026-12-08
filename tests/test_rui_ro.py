@@ -70,6 +70,20 @@ def test_tinh_tong_dong_gop_bang_100_phan_tram() -> None:
     assert not BoRuiRo.kiem_tra_tong(ket_qua.assign(dong_gop_pct=ket_qua["dong_gop_pct"] + 1))
 
 
+def test_tinh_b3_chi_dung_cap_phien_hose_hnx_da_xac_minh(bang_hai_nganh) -> None:
+    gia = bang_hai_nganh.assign(san="HOSE", nguon_san="lich_su_niem_yet")
+    gia.loc[gia["ma"].eq("B"), "san"] = "HNX"
+    gia.loc[gia["phien"].eq(2), "nguon_san"] = pd.NA
+    ngoai_san = tao_bang_gia("C", "Z", LOI_SUAT_A).assign(san="UPCOM", nguon_san="lich_su_niem_yet")
+    bo = tao_bo()
+    mong_doi = bo.tinh(gia.loc[gia["phien"].ne(2)])
+
+    ket_qua = bo.tinh_theo_san_xac_minh(pd.concat([gia, ngoai_san]).drop(columns="phien"))
+
+    pd.testing.assert_frame_equal(ket_qua, mong_doi)
+    assert ket_qua.attrs["so_phien"] == 2
+
+
 def test_tinh_khop_cong_thuc_doc_lap_khi_so_ma_doi_theo_phien() -> None:
     # Mã C chỉ có lợi suất ở phiên 3 và 4, nên danh mục có 2 mã rồi 3 mã.
     a = [0.02, -0.01, 0.03, -0.02]
