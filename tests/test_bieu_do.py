@@ -5,24 +5,22 @@ import struct
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
 from src.vn_stock_analysis.bieu_do import (
-    BoBieuDo,
-    Hinh,
-    HinhDongGopPhuongSai,
-    HinhLoiSuatBienDong,
-    HinhPhanHoa,
     ve_bieu_do,
+    ve_hinh_1_nganh_san,
+    ve_hinh_2_phan_hoa,
+    ve_hinh_3_dong_gop_rui_ro,
+    ve_tat_ca_bieu_do,
 )
-from src.vn_stock_analysis.cau_hinh import CauHinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
-from src.vn_stock_analysis.phan_tich import BoPhanTich, BoRuiRo
 
-TEN_TEP = {
+TEN_TEP = [
     "h1_loi_suat_bien_dong_nganh_san.png",
     "h2_phan_hoa_theo_nam.png",
     "h3_dong_gop_phuong_sai_nganh.png",
-}
+]
 
 
 def doc_png(tep) -> tuple[int, int, float]:
@@ -37,7 +35,7 @@ def doc_png(tep) -> tuple[int, int, float]:
 
 @pytest.fixture
 def bang_nganh_san() -> pd.DataFrame:
-    """Hai ngành × hai sàn × ba năm; (Y, HNX) chỉ có 2 năm nên không đủ để vẽ."""
+    """Hai ngành × hai sàn × ba năm, có hai dòng thiếu cho (Y, HNX)."""
     dong = []
     for nam in (2023, 2024, 2025):
         for nganh, san, ls, bd in [
@@ -104,13 +102,13 @@ def test_ve_bieu_do_ghi_ba_png_dung_thu_muc_va_dung_dpi(
 
     duong_dan = ve_bieu_do(bang_gia_tong_hop, ra)
 
-    assert {p.name for p in duong_dan} == TEN_TEP
+    assert [p.name for p in duong_dan] == TEN_TEP
     assert all(p.parent == ra for p in duong_dan)
-    assert {p.name for p in ra.iterdir()} == TEN_TEP
+    assert {p.name for p in ra.iterdir()} == set(TEN_TEP)
     assert [p.name for p in tmp_path.iterdir()] == ["hinh"]
     for tep in duong_dan:
         rong, cao, dpi = doc_png(tep)
-        assert dpi == pytest.approx(150, abs=0.5)
+        assert dpi == pytest.approx(200, abs=0.5)
         assert rong > 1000 and cao > 600
     pd.testing.assert_frame_equal(bang_gia_tong_hop, truoc)
 
@@ -148,115 +146,101 @@ def test_ve_bieu_do_bao_loi_khi_cot_gia_toan_gia_tri_thieu(
         ve_bieu_do(bang_gia_tong_hop.assign(gia_dong_cua=np.nan), tmp_path / "hinh")
 
 
-def test_bo_bieu_do_nhan_cac_bo_tinh_qua_ham_tao(
-    tmp_path, bang_gia_tong_hop: pd.DataFrame,
+@pytest.fixture
+def hinh_da_ve(monkeypatch) -> list[Figure]:
+    """Giữ Figure để kiểm tra nội dung của biểu đồ."""
+    cac_hinh = []
+
+    def ghi_nhan(fig, *args, **kwargs):
+        cac_hinh.append(fig)
+
+    monkeypatch.setattr(Figure, "savefig", ghi_nhan)
+    return cac_hinh
+
+
+def test_hinh_1_hai_khung_co_don_vi_chu_giai_va_trung_vi(
+    tmp_path, bang_nganh_san, hinh_da_ve,
 ) -> None:
-    cau_hinh = CauHinh()
-    bo = BoBieuDo(cau_hinh, BoPhanTich(cau_hinh), BoRuiRo(cau_hinh))
+    ve_hinh_1_nganh_san(bang_nganh_san, tmp_path / "h1.png")
+    trai, phai = hinh_da_ve[0].axes
 
-    assert len(bo.ve(bang_gia_tong_hop, tmp_path)) == 3
-
-
-@pytest.mark.parametrize("khoa, gia_tri", [("figure_dpi", 100), ("figure_minimum_years", 0)])
-def test_bo_bieu_do_bao_loi_khi_cau_hinh_sai(khoa: str, gia_tri: int) -> None:
-    cau_hinh = CauHinh()
-    cau_hinh.phan_tich[khoa] = gia_tri
-
-    with pytest.raises(DuLieuError, match=khoa):
-        BoBieuDo(cau_hinh, BoPhanTich(cau_hinh), BoRuiRo(cau_hinh))
+    assert all("(%)" in ax.get_xlabel() for ax in (trai, phai))
+    assert [t.get_text() for t in phai.get_legend().get_texts()] == ["HOSE", "HNX"]
+    assert "13.0%" in [t.get_text() for t in trai.texts]  # Trung vị của 13, 14, 10.
 
 
-def test_hinh_la_lop_truu_tuong(bang_dong_gop: pd.DataFrame) -> None:
-    with pytest.raises(TypeError):
-        Hinh(bang_dong_gop)
-
-
-def test_hinh_bao_loi_dpi_duoi_150(bang_dong_gop: pd.DataFrame) -> None:
-    with pytest.raises(DuLieuError, match="dpi"):
-        HinhDongGopPhuongSai(bang_dong_gop, dpi=96)
-
-
-def test_hinh_1_hai_panel_rieng_co_nhan_don_vi_va_chu_giai(
-    bang_nganh_san: pd.DataFrame,
+def test_hinh_2_phan_biet_thieu_du_lieu_voi_gia_tri_0(
+    tmp_path, bang_phan_hoa, hinh_da_ve,
 ) -> None:
-    hinh = HinhLoiSuatBienDong(bang_nganh_san, so_nam_toi_thieu=3).dung()
+    bang_phan_hoa.loc[0, "giua_san_diem_pct"] = 0.0
+    ve_hinh_2_phan_hoa(bang_phan_hoa, tmp_path / "h2.png")
+    ax = hinh_da_ve[0].axes[0]
 
-    assert len(hinh.axes) == 2  # Hai panel, không có trục tung thứ hai.
-    assert all("%/năm" in ax.get_ylabel() for ax in hinh.axes)
-    assert all(ax.get_legend() is not None for ax in hinh.axes)
-    assert hinh.axes[1].get_xlabel()
-
-
-def test_hinh_1_chi_ve_nhom_du_so_nam_toi_thieu(bang_nganh_san: pd.DataFrame) -> None:
-    du = HinhLoiSuatBienDong(bang_nganh_san, so_nam_toi_thieu=3)
-    thap = HinhLoiSuatBienDong(bang_nganh_san, so_nam_toi_thieu=1)
-
-    assert set(du.tong_hop_nhom("trung_vi_loi_suat_pct").index) == {
-        ("X", "HOSE"), ("X", "HNX"), ("Y", "HOSE"),
-    }
-    assert ("Y", "HNX") in thap.tong_hop_nhom("trung_vi_loi_suat_pct").index
-    assert thap.tong_hop_nhom("trung_vi_loi_suat_pct").loc[("Y", "HNX"), "so_nam"] == 1
-
-
-def test_hinh_1_tinh_trung_vi_va_khoang_qua_cac_nam(bang_nganh_san: pd.DataFrame) -> None:
-    gop = HinhLoiSuatBienDong(bang_nganh_san).tong_hop_nhom("trung_vi_loi_suat_pct")
-
-    dong = gop.loc[("X", "HOSE")]  # 10 + nam % 5 với nam = 2023, 2024, 2025 là 13, 14, 10.
-    assert (dong["giua"], dong["thap"], dong["cao"]) == (13.0, 10.0, 14.0)
-
-
-def test_hinh_2_truc_tung_bat_dau_tu_0_va_co_nhan_chu_giai(
-    bang_phan_hoa: pd.DataFrame,
-) -> None:
-    hinh = HinhPhanHoa(bang_phan_hoa).dung()
-    ax = hinh.axes[0]
-
-    assert len(hinh.axes) == 1
     assert ax.get_ylim()[0] == 0
-    assert "điểm phần trăm" in ax.get_ylabel()
-    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
-        "Giữa hai sàn, trong cùng ngành", "Giữa các cặp ngành, trong cùng sàn",
-    ]
-    assert "n=3" in [t.get_text() for t in ax.get_xticklabels()][0]
+    assert len(ax.patches) == 4
+    assert len(ax.collections[0].get_offsets()) == 2
+    assert "Thiếu dữ liệu" in [t.get_text() for t in ax.get_legend().get_texts()]
+    assert "0.00" in [t.get_text() for t in ax.texts]
+    assert "n=1" in ax.get_xticklabels()[-1].get_text()
 
 
-def test_hinh_3_giu_dong_gop_am_va_xep_giam_dan(bang_dong_gop: pd.DataFrame) -> None:
-    ax = HinhDongGopPhuongSai(bang_dong_gop).dung().axes[0]
-
-    chieu_rong = [thanh.get_width() for thanh in ax.patches]
-    nhan_nganh = [t.get_text() for t in ax.get_yticklabels()]
-    assert min(chieu_rong) == pytest.approx(-5.0)
-    assert nhan_nganh == ["Z", "Y", "X"]  # Trục y đi từ dưới lên: ngành đứng đầu ở trên cùng.
-    assert "Đóng góp âm (%)" in [t.get_text() for t in ax.get_legend().get_texts()]
-
-
-def test_hinh_3_khong_hien_chu_giai_am_khi_khong_co_dong_gop_am(
-    bang_dong_gop: pd.DataFrame,
+@pytest.mark.parametrize("dong_gop", [[80.0, 25.0, -5.0], [60.0, 30.0, 10.0]])
+def test_hinh_3_xep_giam_dan_va_chu_giai_dong_gop_am(
+    tmp_path, bang_dong_gop, hinh_da_ve, dong_gop,
 ) -> None:
-    ax = HinhDongGopPhuongSai(bang_dong_gop.assign(dong_gop_pct=[60.0, 30.0, 10.0])).dung().axes[0]
+    bang_dong_gop["dong_gop_pct"] = dong_gop
+    ve_hinh_3_dong_gop_rui_ro(bang_dong_gop, tmp_path / "h3.png")
+    ax = hinh_da_ve[0].axes[0]
 
-    assert "Đóng góp âm (%)" not in [t.get_text() for t in ax.get_legend().get_texts()]
+    assert [thanh.get_width() for thanh in ax.patches] == pytest.approx(dong_gop[::-1])
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["Z", "Y", "X"]
+    chu_giai = [t.get_text() for t in ax.get_legend().get_texts()]
+    assert ("Ngành đóng góp âm (giảm phương sai)" in chu_giai) == (min(dong_gop) < 0)
 
 
-def test_hinh_3_van_ve_duoc_khi_dong_gop_khong_xac_dinh(
-    tmp_path, bang_dong_gop: pd.DataFrame,
-) -> None:
+def test_hinh_3_hien_thong_bao_khi_phuong_sai_bang_0(tmp_path, bang_dong_gop, hinh_da_ve) -> None:
     bang = bang_dong_gop.assign(dong_gop_pct=np.nan, trang_thai="phuong_sai_bang_0")
+    ve_hinh_3_dong_gop_rui_ro(bang, tmp_path / "h3.png")
+    ax = hinh_da_ve[0].axes[0]
 
-    tep = HinhDongGopPhuongSai(bang).luu(tmp_path)
+    assert not ax.patches
+    assert "Phương sai danh mục bằng 0" in ax.texts[0].get_text()
 
-    assert tep.exists() and tep.stat().st_size > 0
+
+def test_ve_tat_ca_van_xuat_ba_png_khi_phuong_sai_bang_0(
+    tmp_path, bang_nganh_san, bang_phan_hoa, bang_dong_gop,
+) -> None:
+    b3 = bang_dong_gop.assign(dong_gop_pct=np.nan, trang_thai="phuong_sai_bang_0")
+    ket_qua = ve_tat_ca_bieu_do(bang_nganh_san, bang_phan_hoa, b3, tmp_path / "hinh")
+
+    assert list(ket_qua) == ["hinh_1", "hinh_2", "hinh_3"]
+    assert [tep.name for tep in ket_qua.values()] == TEN_TEP
+    assert all(doc_png(tep)[0] > 0 for tep in ket_qua.values())
 
 
-@pytest.mark.parametrize("lop_hinh, bo_cot", [
-    (HinhLoiSuatBienDong, "bang_nganh_san"),
-    (HinhPhanHoa, "bang_phan_hoa"),
-    (HinhDongGopPhuongSai, "bang_dong_gop"),
+def test_ve_tat_ca_giu_bo_anh_cu_khi_b3_rong(
+    tmp_path, bang_nganh_san, bang_phan_hoa, bang_dong_gop,
+) -> None:
+    for ten in TEN_TEP:
+        (tmp_path / ten).write_bytes(b"previous")
+
+    with pytest.raises(DuLieuError, match="Bảng B3 rỗng"):
+        ve_tat_ca_bieu_do(bang_nganh_san, bang_phan_hoa, bang_dong_gop.iloc[:0], tmp_path)
+
+    assert {tep.name: tep.read_bytes() for tep in tmp_path.iterdir()} == dict.fromkeys(TEN_TEP, b"previous")
+
+
+@pytest.mark.parametrize("ham_ve, bo_cot", [
+    (ve_hinh_1_nganh_san, "bang_nganh_san"),
+    (ve_hinh_2_phan_hoa, "bang_phan_hoa"),
+    (ve_hinh_3_dong_gop_rui_ro, "bang_dong_gop"),
 ])
-def test_hinh_bao_loi_bang_rong_hoac_thieu_cot(lop_hinh, bo_cot: str, request) -> None:
+def test_hinh_bao_loi_bang_rong_hoac_thieu_cot(ham_ve, bo_cot, request, tmp_path) -> None:
     bang = request.getfixturevalue(bo_cot)
+    tep = tmp_path / "hinh.png"
 
     with pytest.raises(DuLieuError, match="rỗng"):
-        lop_hinh(bang.iloc[:0])
+        ham_ve(bang.iloc[:0], tep)
     with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc"):
-        lop_hinh(bang.drop(columns=bang.columns[0]))
+        ham_ve(bang.drop(columns=bang.columns[0]), tep)
+    assert not tep.exists()

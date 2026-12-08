@@ -3,6 +3,8 @@
 import json
 from abc import ABC, abstractmethod
 from pathlib import Path
+from shutil import copyfileobj
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import pandas as pd
@@ -63,3 +65,15 @@ def kiem_tra_cot(df: pd.DataFrame, cot: set[str]) -> None:
     thieu = sorted(cot - set(df.columns))
     if thieu:
         raise DuLieuError(f"Thiếu cột bắt buộc: {', '.join(thieu)}")
+
+
+def thay_tep_tu_ban_tam(nguon: Path, dich: Path) -> Path:
+    """Thay tệp sau khi sao chép xong và dùng quyền kế thừa từ thư mục đích."""
+    tep_tam = NamedTemporaryFile(dir=dich.parent, delete=False)
+    duong_dan_tam = Path(tep_tam.name)
+    try:
+        with tep_tam, nguon.open("rb") as tep_nguon:
+            copyfileobj(tep_nguon, tep_tam)
+        return duong_dan_tam.replace(dich)
+    finally:
+        duong_dan_tam.unlink(missing_ok=True)

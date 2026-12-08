@@ -9,7 +9,7 @@ import pandas as pd
 
 from .cau_hinh import CauHinh
 from .lam_sach import COT_BAT_BUOC
-from .lop_co_so import DuLieuError, kiem_tra_cot
+from .lop_co_so import DuLieuError, kiem_tra_cot, thay_tep_tu_ban_tam
 
 KHOA_MA_NAM = ["ma", "nam"]
 KHOA_NGANH_SAN_NAM = ["nganh", "san", "nam"]
@@ -330,6 +330,20 @@ class BoRuiRo:
             raise DuLieuError(f"analysis.{khoa} phải là số không âm")
         return float(gia_tri)
  
+    def tinh_theo_san_xac_minh(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Tính B3 từ các cặp phiên HOSE/HNX đã xác minh theo lịch sử niêm yết."""
+        kiem_tra_cot(df, COT_RUI_RO | {"san", "nguon_san"})
+        san = df["san"].astype("string").str.strip().str.upper()
+        hop_le = san.isin(["HOSE", "HNX"]) & df["nguon_san"].eq("lich_su_niem_yet").fillna(False)
+        if not hop_le.any():
+            raise DuLieuError("Không có phiên HOSE/HNX đã xác minh để tính B3")
+
+        if "phien" not in df:
+            # Giữ khoảng trống trên lịch chung để hai đầu lợi suất vẫn là hai phiên liên tiếp.
+            ngay = pd.to_datetime(df["ngay"], errors="coerce", format="mixed", utc=True).dt.normalize()
+            df = df.assign(phien=pd.factorize(ngay, sort=True)[0])
+        return self.tinh(df.loc[hop_le])
+
     def tinh(self, df: pd.DataFrame) -> pd.DataFrame:
         """Tính đóng góp phương sai theo ngành của danh mục mẫu trọng số bằng nhau.
  
@@ -521,6 +535,7 @@ if __name__ == "__main__":
     cac_bang = {
         "b1_nganh_san_nam.csv": phan_tich.tong_hop(gia, KHOA_NGANH_SAN_NAM),
         "b2_phan_hoa_theo_nam.csv": phan_tich.phan_hoa(gia),
+        "b3_dong_gop_phuong_sai_nganh.csv": BoRuiRo(cau_hinh).tinh_theo_san_xac_minh(gia),
     }
     thu_muc_bang = cau_hinh.duong_dan("results") / "bang"
     thu_muc_bang.mkdir(parents=True, exist_ok=True)
@@ -529,4 +544,4 @@ if __name__ == "__main__":
         for ten_tep, bang in cac_bang.items():
             bang.to_csv(noi_ghi_tam / ten_tep, index=False)
         for ten_tep in cac_bang:
-            (noi_ghi_tam / ten_tep).replace(thu_muc_bang / ten_tep)
+            thay_tep_tu_ban_tam(noi_ghi_tam / ten_tep, thu_muc_bang / ten_tep)
