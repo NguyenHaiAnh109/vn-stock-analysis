@@ -1,6 +1,7 @@
 """Vẽ ba biểu đồ tổng hợp kết quả phân tích HOSE–HNX (2016–2025)."""
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import matplotlib
 matplotlib.use("Agg")
@@ -9,7 +10,8 @@ import numpy as np
 import pandas as pd
 
 from .cau_hinh import CauHinh
-from .lop_co_so import DuLieuError, kiem_tra_cot
+from .lop_co_so import DuLieuError, kiem_tra_cot, thay_tep_tu_ban_tam
+from .phan_tich import KHOA_NGANH_SAN_NAM, BoPhanTich, BoRuiRo
 
 COT_B1 = {"nganh", "san", "nam", "trung_vi_loi_suat_pct", "trung_vi_bien_dong_pct"}
 COT_B2 = {"nam", "so_nganh_chung", "giua_san_diem_pct", "giua_nganh_diem_pct", "trang_thai"}
@@ -32,6 +34,15 @@ def _chuan_bi_duong_dan(duong_dan: str | Path) -> Path:
 def _cau_hinh_font() -> None:
     plt.rcParams["axes.unicode_minus"] = False
     plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "sans-serif"]
+
+
+def _luu_hinh(fig, duong_dan: str | Path) -> Path:
+    try:
+        out = _chuan_bi_duong_dan(duong_dan)
+        fig.savefig(out, dpi=200, bbox_inches="tight")
+        return out
+    finally:
+        plt.close(fig)
 
 
 def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path) -> Path:
@@ -114,18 +125,17 @@ def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path) -> Path:
         loc="lower right",
         frameon=True,
     )
+    dau, cuoi = du_lieu["nam"].min(), du_lieu["nam"].max()
+    giai_doan = str(dau) if dau == cuoi else f"{dau}–{cuoi}"
     fig.suptitle(
-        "Hình 1: So sánh lợi suất và độ biến động theo ngành – sàn (trung vị giai đoạn 2016–2025)",
+        f"Hình 1: So sánh lợi suất và độ biến động theo ngành – sàn ({giai_doan})",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
     fig.tight_layout(rect=[0, 0, 1, 0.94])
 
-    out = _chuan_bi_duong_dan(duong_dan)
-    fig.savefig(out, dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    return out
+    return _luu_hinh(fig, duong_dan)
 
 
 def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path) -> Path:
@@ -136,45 +146,55 @@ def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path) -> Path:
 
     du_lieu = b2.sort_values("nam").reset_index(drop=True)
     nam = du_lieu["nam"].to_numpy()
-    giua_san = pd.to_numeric(du_lieu["giua_san_diem_pct"], errors="coerce").to_numpy()
-    giua_nganh = pd.to_numeric(du_lieu["giua_nganh_diem_pct"], errors="coerce").to_numpy()
+    giua_san = pd.to_numeric(du_lieu["giua_san_diem_pct"], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    giua_nganh = pd.to_numeric(du_lieu["giua_nganh_diem_pct"], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
 
     _cau_hinh_font()
     fig, ax = plt.subplots(figsize=(11.5, 5.8))
     x = np.arange(len(nam))
     w = 0.36
 
-    ax.bar(x - w / 2, np.nan_to_num(giua_san, nan=0.0), width=w, color=MAU_HOSE, label="Phân hóa giữa sàn (HOSE vs HNX)")
-    ax.bar(x + w / 2, np.nan_to_num(giua_nganh, nan=0.0), width=w, color=MAU_NGANH, label="Phân hóa giữa ngành (trong cùng sàn)")
+    vi_tri_thieu = []
+    for vi_tri, gia_tri, mau, nhan in (
+        (x - w / 2, giua_san, MAU_HOSE, "Phân hóa giữa sàn (HOSE vs HNX)"),
+        (x + w / 2, giua_nganh, MAU_NGANH, "Phân hóa giữa ngành (trong cùng sàn)"),
+    ):
+        hop_le = np.isfinite(gia_tri)
+        ax.bar(vi_tri[hop_le], gia_tri[hop_le], width=w, color=mau, label=nhan)
+        for vx, vy in zip(vi_tri[hop_le], gia_tri[hop_le]):
+            ax.annotate(
+                f"{vy:.2f}", (vx, vy), xytext=(0, 3), textcoords="offset points",
+                ha="center", va="bottom", fontsize=8.5, color=mau, fontweight="bold",
+            )
+        vi_tri_thieu.extend(vi_tri[~hop_le])
+    if vi_tri_thieu:
+        ax.scatter(
+            vi_tri_thieu, np.full(len(vi_tri_thieu), 0.04),
+            transform=ax.get_xaxis_transform(), marker="x", color="#555555",
+            label="Thiếu dữ liệu", zorder=3,
+        )
 
-    for i, (vs, vn) in enumerate(zip(giua_san, giua_nganh)):
-        if np.isfinite(vs):
-            ax.text(x[i] - w / 2, vs + 0.3, f"{vs:.2f}", ha="center", va="bottom", fontsize=8.5, color=MAU_HOSE, fontweight="bold")
-        if np.isfinite(vn):
-            ax.text(x[i] + w / 2, vn + 0.3, f"{vn:.2f}", ha="center", va="bottom", fontsize=8.5, color=MAU_NGANH, fontweight="bold")
-
-    ax.set_xticks(x)
-    ax.set_xticklabels([str(int(n)) for n in nam], fontsize=10)
+    nhan_nam = [f"{n}\nn={so_nganh}" for n, so_nganh in zip(nam, du_lieu["so_nganh_chung"])]
+    ax.set_xticks(x, nhan_nam, fontsize=10)
+    ax.set_xlim(-0.5, len(nam) - 0.5)
     ax.set_xlabel("Năm", fontsize=10.5, fontweight="bold")
     ax.set_ylabel("Mức chênh lệch độ biến động (điểm %)", fontsize=10.5, fontweight="bold")
     ax.set_title(
-        "Hình 2: So sánh hai thước đo phân hóa độ biến động qua các năm (2016–2025)",
+        "Hình 2: So sánh hai thước đo phân hóa độ biến động qua các năm",
         fontsize=12.5,
         fontweight="bold",
         pad=14,
     )
-    ymax = np.nanmax(np.concatenate([giua_san, giua_nganh])) if np.any(np.isfinite(np.concatenate([giua_san, giua_nganh]))) else 10.0
-    ax.set_ylim(0, float(ymax) * 1.18)
+    gia_tri = np.concatenate([giua_san, giua_nganh])
+    ymax = gia_tri[np.isfinite(gia_tri)].max(initial=0)
+    ax.set_ylim(0, max(1.0, float(ymax) * 1.18))
     ax.grid(axis="y", linestyle=":", alpha=0.5)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.legend(loc="upper right", frameon=True, fontsize=9.5)
 
     fig.tight_layout()
-    out = _chuan_bi_duong_dan(duong_dan)
-    fig.savefig(out, dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    return out
+    return _luu_hinh(fig, duong_dan)
 
 
 def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path) -> Path:
@@ -183,9 +203,20 @@ def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path) -> Path:
     if b3.empty:
         raise DuLieuError("Bảng B3 rỗng, không thể vẽ Hình 3")
 
-    du_lieu = b3.dropna(subset=["dong_gop_pct"]).copy()
+    dong_gop_so = pd.to_numeric(b3["dong_gop_pct"], errors="coerce")
+    du_lieu = b3.assign(dong_gop_pct=dong_gop_so).loc[np.isfinite(dong_gop_so)]
     if du_lieu.empty:
-        raise DuLieuError("Không có giá trị đóng góp phương sai hợp lệ để vẽ Hình 3")
+        phuong_sai_bang_0 = "trang_thai" in b3 and b3["trang_thai"].eq("phuong_sai_bang_0").fillna(False).all()
+        thong_bao = (
+            "Phương sai danh mục bằng 0.\nĐóng góp theo ngành không xác định."
+            if phuong_sai_bang_0 else "Không có số liệu đóng góp phương sai hợp lệ."
+        )
+        _cau_hinh_font()
+        fig, ax = plt.subplots(figsize=(11.5, 5.2))
+        ax.set_title("Hình 3: Đóng góp phương sai theo ngành", fontsize=12.5, fontweight="bold", pad=14)
+        ax.set_axis_off()
+        ax.text(0.5, 0.5, thong_bao, transform=ax.transAxes, ha="center", va="center", fontsize=12)
+        return _luu_hinh(fig, duong_dan)
 
     du_lieu = du_lieu.sort_values("dong_gop_pct", ascending=True).reset_index(drop=True)
     nganh = du_lieu["nganh"].astype(str).tolist()
@@ -242,10 +273,7 @@ def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path) -> Path:
     ax.legend(handles=chu_giai, loc="lower right", frameon=True, fontsize=9)
 
     fig.tight_layout()
-    out = _chuan_bi_duong_dan(duong_dan)
-    fig.savefig(out, dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    return out
+    return _luu_hinh(fig, duong_dan)
 
 
 def ve_tat_ca_bieu_do(
@@ -254,15 +282,32 @@ def ve_tat_ca_bieu_do(
     b3: pd.DataFrame,
     thu_muc_ra: str | Path | None = None,
 ) -> dict[str, Path]:
-    """Vẽ và lưu cả ba biểu đồ PNG vào thư mục đầu ra (mặc định: ket_qua/bieu_do)."""
+    """Vẽ từ B1–B3 đã có và chỉ đưa các PNG vào thư mục đích khi cả ba đã vẽ xong."""
     if thu_muc_ra is None:
         dich = CauHinh().duong_dan("results") / "bieu_do"
     else:
         dich = Path(thu_muc_ra)
-    dich.mkdir(parents=True, exist_ok=True)
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=dich.parent) as thu_muc_tam:
+        tam = Path(thu_muc_tam)
+        cac_hinh = {
+            "hinh_1": ve_hinh_1_nganh_san(b1, tam / "h1_loi_suat_bien_dong_nganh_san.png"),
+            "hinh_2": ve_hinh_2_phan_hoa(b2, tam / "h2_phan_hoa_theo_nam.png"),
+            "hinh_3": ve_hinh_3_dong_gop_rui_ro(b3, tam / "h3_dong_gop_phuong_sai_nganh.png"),
+        }
+        dich.mkdir(exist_ok=True)
+        return {khoa: thay_tep_tu_ban_tam(tep, dich / tep.name) for khoa, tep in cac_hinh.items()}
 
-    return {
-        "hinh_1": ve_hinh_1_nganh_san(b1, dich / "hinh_1_loi_suat_bien_dong_nganh_san.png"),
-        "hinh_2": ve_hinh_2_phan_hoa(b2, dich / "hinh_2_phan_hoa_theo_nam.png"),
-        "hinh_3": ve_hinh_3_dong_gop_rui_ro(b3, dich / "hinh_3_dong_gop_phuong_sai_nganh.png"),
-    }
+
+def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path | None = None) -> list[Path]:
+    """Tính B1–B3 từ bảng giá sạch và trả đường dẫn PNG theo thứ tự Hình 1 đến 3.
+
+    B1 và B2 dùng các mã–năm có sàn đã xác minh qua cột nguồn sàn.
+    B3 dùng các cặp phiên HOSE/HNX đã xác minh qua cột nguồn sàn.
+    """
+    cau_hinh = CauHinh()
+    phan_tich = BoPhanTich(cau_hinh)
+    b1 = phan_tich.tong_hop(df, KHOA_NGANH_SAN_NAM)
+    b2 = phan_tich.phan_hoa(df)
+    b3 = BoRuiRo(cau_hinh).tinh_theo_san_xac_minh(df)
+    return list(ve_tat_ca_bieu_do(b1, b2, b3, thu_muc_ra).values())
