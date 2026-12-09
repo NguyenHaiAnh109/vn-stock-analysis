@@ -27,7 +27,7 @@ def main() -> int:
     tai = lenh.add_parser("collect", help="Đọc CSV ma,url và xuất các mốc cần xác nhận")
     tai.add_argument("--sources", dest="nguon", type=Path, required=True, help="CSV có hai cột ma,url")
     tai.add_argument("--draft", dest="ban_nhap", type=Path, required=True, help="Đường dẫn CSV mới để xuất")
-    tai.add_argument("--cache-dir", dest="bo_dem", type=Path, default=BO_DEM, help="Thư mục lưu tài liệu gốc")
+    tai.add_argument("--cache-dir", dest="bo_dem", type=Path, default=BO_DEM, help="Thư mục lưu bộ đệm JSON")
     tai.add_argument(
         "--config", dest="cau_hinh", type=Path, default=CAU_HINH,
         help="YAML chứa kỳ thu thập và đường dẫn raw"
@@ -47,7 +47,7 @@ def main() -> int:
     xuat.add_argument(
         "--sources", type=Path, default=NGUON_CONG_BO, help="Danh sách nguồn CSV có hai cột ma,url",
     )
-    xuat.add_argument("--cache-dir", type=Path, default=BO_DEM)
+    xuat.add_argument("--cache-dir", type=Path, default=BO_DEM, help="Thư mục lưu bộ đệm JSON")
     xuat.add_argument("--offline", action="store_true", help="Đọc tài liệu công bố đã tải")
     xuat.add_argument("--output", dest="dau_ra", type=Path, default=LICH_SU)
     xuat.add_argument("--overwrite", dest="ghi_de", action="store_true", help="Thay tệp sau khi kiểm tra dữ liệu")

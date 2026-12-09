@@ -14,7 +14,7 @@ from .csv_io import doc_csv, ghi_csv
 from .listing_evidence import KHOANG_NIEM_YET_DA_RASOAT
 from .listing_events import doc_khoang_cafef, doc_moc_cong_bo
 from .project_data import doc_cap_processed
-from .source_documents import doc_van_ban, tai_nguon
+from .source_documents import doc_nguon
 from .source_urls import is_cafef_profile_for_ticker
 
 
@@ -103,8 +103,7 @@ def tao_lich_su_tu_cong_bo(
                 la_cafef = urlsplit(url).hostname in {"cafef.vn", "www.cafef.vn"}
                 if la_cafef and not is_cafef_profile_for_ticker(url, ma):
                     raise LoiDuLieu("Đường dẫn hồ sơ CafeF không khớp với mã")
-                tep = tai_nguon(phien, url, bo_dem, offline)
-                van_ban = doc_van_ban(tep, url)
+                _, van_ban = doc_nguon(phien, url, bo_dem, offline)
                 so_doc_duoc += 1
                 if la_cafef:
                     cac_khoang_cafef = doc_khoang_cafef(van_ban)

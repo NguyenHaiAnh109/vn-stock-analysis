@@ -1,15 +1,18 @@
 """Kiểm thử xuất lịch sử niêm yết từ bộ đệm cục bộ và dữ liệu dự án."""
 
 import csv
+import json
 import sys
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 from collect_listing_history.collect_listing_history import main
 from collect_listing_history.config import GOC, NGUON_CONG_BO, LoiDuLieu
 from collect_listing_history.listing_history import kiem_tra_lich_su
+from collect_listing_history.source_documents import doc_nguon
 
 
 TEP_GIA = "gia_sach_theo_phien.csv"
@@ -42,14 +45,16 @@ def doi_so_mau(tmp_path: Path, tep_lich_su: Path) -> list[str]:
     nguon.write_text(f"ma,url\nZZZ,{url}\n", encoding="utf-8")
     bo_dem = tmp_path / "cache"
     bo_dem.mkdir()
-    ten_tai_lieu = sha256(url.encode()).hexdigest() + ".html"
+    ten_tai_lieu = sha256(url.encode()).hexdigest() + ".json"
     (bo_dem / ten_tai_lieu).write_text(
-        "<h2>Chi tiết giao dịch đầu tiên tại HNX</h2>"
-        "<p>Ngày giao dịch đầu tiên: 01/01/2024</p>"
-        "<p>Ngày giao dịch cuối cùng: 05/01/2024</p>"
-        "<h2>Chi tiết giao dịch đầu tiên tại HOSE</h2>"
-        "<p>Ngày giao dịch đầu tiên: 2024-01-08</p>"
-        "<p>Ngày giao dịch cuối cùng: 2024-01-14</p>",
+        json.dumps({"url": url, "van_ban": (
+            "Chi tiết giao dịch đầu tiên tại HNX\n"
+            "Ngày giao dịch đầu tiên: 01/01/2024\n"
+            "Ngày giao dịch cuối cùng: 05/01/2024\n"
+            "Chi tiết giao dịch đầu tiên tại HOSE\n"
+            "Ngày giao dịch đầu tiên: 2024-01-08\n"
+            "Ngày giao dịch cuối cùng: 2024-01-14\n"
+        )}, ensure_ascii=False),
         encoding="utf-8",
     )
     return [
@@ -61,6 +66,70 @@ def doi_so_mau(tmp_path: Path, tep_lich_su: Path) -> list[str]:
 def chay_cli(monkeypatch: pytest.MonkeyPatch, doi_so: list[str]) -> int:
     monkeypatch.setattr(sys, "argv", ["collect_listing_history.py", *doi_so])
     return main()
+
+
+@pytest.mark.parametrize(("kieu", "noi_dung"), [
+    ("text/html", "<p>Niêm yết</p><script>Không lấy</script>"),
+    ("text/plain", "Niêm yết"),
+])
+def test_tai_van_ban_va_doc_lai_tu_json(kieu: str, noi_dung: str, tmp_path: Path) -> None:
+    url = "https://example.test/thong-bao"
+    phien = MagicMock()
+    phan_hoi = phien.get.return_value.__enter__.return_value
+    phan_hoi.headers = {"Content-Type": kieu}
+    phan_hoi.iter_content.return_value = [noi_dung.encode()]
+
+    tep, van_ban = doc_nguon(phien, url, tmp_path, offline=False)
+
+    assert tep.suffix == ".json"
+    assert van_ban.strip() == "Niêm yết"
+    assert json.loads(tep.read_text(encoding="utf-8")) == {"url": url, "van_ban": van_ban}
+    assert doc_nguon(phien, url, tmp_path, offline=True) == (tep, van_ban)
+    phien.get.assert_called_once_with(url, timeout=(10, 30), stream=True)
+    assert list(tmp_path.iterdir()) == [tep]
+
+
+def test_cache_pdf_tach_cac_trang(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    url = "https://example.test/thong-bao.pdf"
+    nguon = b"%PDF-1.7"
+    phien = MagicMock()
+    phan_hoi = phien.get.return_value.__enter__.return_value
+    phan_hoi.headers = {"Content-Type": "application/pdf"}
+    phan_hoi.iter_content.return_value = [nguon]
+
+    def doc_pdf(lenh, *, input, **kwargs):
+        trang = lenh[lenh.index("-f") + 1]
+        assert lenh[-4:] == ["-l", trang, "-", "-"]
+        assert input == nguon
+        return MagicMock(stdout=f"Trang {trang}\n".encode())
+
+    monkeypatch.setattr("collect_listing_history.source_documents.subprocess.run", doc_pdf)
+    tep1, van_ban1 = doc_nguon(phien, url + "#page=1", tmp_path, offline=False)
+    tep2, van_ban2 = doc_nguon(phien, url + "#page=2", tmp_path, offline=False)
+
+    assert tep1 != tep2
+    assert (van_ban1, van_ban2) == ("Trang 1\n", "Trang 2\n")
+    assert doc_nguon(phien, url + "#page=1", tmp_path, offline=True) == (tep1, van_ban1)
+    assert doc_nguon(phien, url + "#page=2", tmp_path, offline=True) == (tep2, van_ban2)
+    assert [lan.args[0] for lan in phien.get.call_args_list] == [url, url]
+
+
+def test_cache_json_loi_bao_offline_va_tai_lai_online(tmp_path: Path) -> None:
+    url = "https://example.test/thong-bao"
+    tep = tmp_path / (sha256(url.encode()).hexdigest() + ".json")
+    tep.write_text('{"url":', encoding="utf-8")
+    phien = MagicMock()
+    phan_hoi = phien.get.return_value.__enter__.return_value
+    phan_hoi.headers = {"Content-Type": "text/plain"}
+    phan_hoi.iter_content.return_value = [b"Thong bao"]
+
+    with pytest.raises(LoiDuLieu, match="Bộ đệm JSON không hợp lệ"):
+        doc_nguon(phien, url, tmp_path, offline=True)
+    phien.get.assert_not_called()
+
+    assert doc_nguon(phien, url, tmp_path, offline=False) == (tep, "Thong bao")
+    assert doc_nguon(phien, url, tmp_path, offline=True) == (tep, "Thong bao")
+    assert list(tmp_path.iterdir()) == [tep]
 
 
 @pytest.mark.parametrize("ghi_de", [False, True], ids=["tao-moi", "ghi-de"])
