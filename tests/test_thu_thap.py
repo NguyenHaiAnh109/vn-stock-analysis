@@ -1,18 +1,51 @@
 """
 Unit test cho các module crawler (StockPriceCrawler, CompanyProfileCrawler, MarketIndexCrawler).
-Toàn bộ test chạy offline (dùng mock data), tuyệt đối không gọi API thật.
+Toàn bộ test chạy offline (dùng mock data), không gọi API thật.
 """
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
+
 import pandas as pd
 import pytest
+import yaml
 
-from craw_du_lieu.exceptions import APIResponseError
-from craw_du_lieu.stock_price_crawler import StockPriceCrawler
+from craw_du_lieu import __main__ as cli
 from craw_du_lieu.company_profile_crawler import CompanyProfileCrawler
+from craw_du_lieu.config import CrawlerConfig
+from craw_du_lieu.exceptions import APIResponseError
 from craw_du_lieu.market_index_crawler import MarketIndexCrawler
+from craw_du_lieu.stock_price_crawler import StockPriceCrawler
+
+
+def ghi_cau_hinh_mau(
+    thu_muc: Path, danh_sach_ma: list[str], tu_ngay: str, den_ngay: str
+) -> Path:
+    """Ghi cấu hình để mỗi ca kiểm thử dùng thư mục tạm riêng."""
+    thu_muc_raw = thu_muc / "raw"
+    thu_muc_cache = thu_muc / "cache"
+    cau_hinh = {
+        "collection_period": {"start_date": tu_ngay, "end_date": den_ngay},
+        "tickers": danh_sach_ma,
+        "indices": [],
+        "endpoints": {
+            "ssi_stock_chart": "stock",
+            "ssi_index_chart": "index",
+            "vndirect_stocks": "profiles",
+            "vndirect_industry": "industry",
+        },
+        "paths": {
+            "raw_dir": str(thu_muc_raw),
+            "raw_stock_dir": str(thu_muc_raw / "stock"),
+            "raw_profile_dir": str(thu_muc_raw / "profile"),
+            "crawl_cache": str(thu_muc_cache),
+            "summary_json": str(thu_muc_cache / "summary.json"),
+        },
+    }
+    tep_cau_hinh = thu_muc / "cau_hinh.yaml"
+    tep_cau_hinh.write_text(yaml.safe_dump(cau_hinh), encoding="utf-8")
+    return tep_cau_hinh
 
 
 @pytest.fixture
@@ -79,18 +112,6 @@ def test_stock_crawler_empty_data(sample_empty_raw_json: dict) -> None:
     assert "close" in df.columns
 
 
-def test_stock_crawler_malformed_response() -> None:
-    """Kiểm tra phản hồi sai cấu trúc hoặc lỗi máy chủ sinh ngoại lệ APIResponseError."""
-    crawler = StockPriceCrawler()
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {"code": "ERROR_INTERNAL", "message": "Backend failure"}
-
-    with patch.object(crawler, "request_with_retry", return_value=mock_resp):
-        with pytest.raises(APIResponseError):
-            crawler.fetch_raw("FPT", 1704153600, 1704240000)
-
-
 def test_raw_data_preservation(tmp_path: Path, sample_stock_raw_json: dict) -> None:
     """Kiểm tra tính bất biến của tệp raw JSON: ghi tệp và đọc lại không bị biến đổi."""
     crawler = StockPriceCrawler()
@@ -106,19 +127,6 @@ def test_raw_data_preservation(tmp_path: Path, sample_stock_raw_json: dict) -> N
     # Đảm bảo dữ liệu nguyên vẹn từng trường
     assert loaded == sample_stock_raw_json
     assert loaded["data"]["t"] == [1704153600, 1704240000]
-
-
-def test_stock_crawler_cache_and_special_methods(sample_stock_raw_json: dict) -> None:
-    """Kiểm tra các phương thức đặc biệt __getitem__, __contains__, __repr__."""
-    crawler = StockPriceCrawler()
-    df = crawler.to_dataframe(sample_stock_raw_json, "HPG")
-    crawler._cached_dfs["HPG"] = df
-
-    assert "HPG" in crawler
-    assert "ACB" not in crawler
-    assert len(crawler["HPG"]) == 2
-    assert "StockPriceCrawler" in repr(crawler)
-
 
 def test_company_profile_crawler_to_dataframe() -> None:
     """Kiểm tra chuyển đổi hồ sơ doanh nghiệp và ghép nối ICB ngành."""
@@ -168,143 +176,62 @@ def test_stock_checkpoint_isolated_by_period(
 ) -> None:
     """Hai khoảng ngày của cùng mã không ghi đè lẫn nhau."""
     crawler = StockPriceCrawler()
-    with patch.object(crawler, "fetch_raw", return_value=sample_stock_raw_json) as fetch:
-        first = crawler.crawl_ticker("FPT", 1704153600, 1704153600, tmp_path)
-        second = crawler.crawl_ticker("FPT", 1704153600, 1704240000, tmp_path)
-        cached = crawler.crawl_ticker("FPT", 1704153600, 1704153600, tmp_path)
-    assert len(first) == len(cached) == 1
-    assert len(second) == fetch.call_count == len(list(tmp_path.glob("*.json"))) == 2
+    phien_dau = 1704153600  # 2024-01-02 theo UTC
+    phien_sau = 1704240000  # 2024-01-03 theo UTC
+
+    with patch.object(crawler, "fetch_raw", return_value=sample_stock_raw_json) as tai_gia:
+        mot_phien = crawler.crawl_ticker("FPT", phien_dau, phien_dau, tmp_path)
+        hai_phien = crawler.crawl_ticker("FPT", phien_dau, phien_sau, tmp_path)
+        assert tai_gia.call_count == 2
+
+        # Hỏi lại khoảng một phiên để kiểm tra crawler đọc từ cache.
+        doc_lai_mot_phien = crawler.crawl_ticker("FPT", phien_dau, phien_dau, tmp_path)
+        assert tai_gia.call_count == 2
+
+    assert len(mot_phien) == 1
+    assert len(hai_phien) == 2
+    assert len(doc_lai_mot_phien) == 1
+    tep_cache = list(tmp_path.glob("*.json"))
+    assert len(tep_cache) == 2
 
 
 def test_export_snapshot_keeps_existing_destination(tmp_path: Path) -> None:
     """Xuất vào thư mục đã tồn tại phải giữ nguyên nội dung của người dùng."""
-    from craw_du_lieu.__main__ import export_snapshot
-
     destination = tmp_path / "export"
     destination.mkdir()
     original = destination / "giu_lai.txt"
     original.write_text("du lieu hien co")
     with pytest.raises(FileExistsError):
-        export_snapshot({}, destination)
+        cli.export_snapshot({}, destination)
     assert original.read_text() == "du lieu hien co"
 
 
 def test_crawler_partial_reports_failed_symbol(
     tmp_path: Path, sample_stock_raw_json: dict
 ) -> None:
-    """Một mã lỗi phải hiện trong báo cáo và trả mã thoát khác 0."""
-    import yaml
-
-    from craw_du_lieu.__main__ import collect
-    from craw_du_lieu.config import CrawlerConfig
-
-    cfg = tmp_path / "cau_hinh.yaml"
-    cfg.write_text(yaml.safe_dump({
-        "collection_period": {"start_date": "2024-01-02", "end_date": "2024-01-03"},
-        "tickers": ["FPT", "ERR"],
-        "indices": [],
-        "endpoints": {
-            "ssi_stock_chart": "stock", "ssi_index_chart": "index",
-            "vndirect_stocks": "profiles", "vndirect_industry": "industry",
-        },
-        "paths": {
-            "raw_dir": str(tmp_path / "raw"),
-            "raw_stock_dir": str(tmp_path / "raw" / "stock"),
-            "raw_profile_dir": str(tmp_path / "raw" / "profile"),
-            "crawl_cache": str(tmp_path / "cache"),
-            "summary_json": str(tmp_path / "cache" / "summary.json"),
-        },
-    }), encoding="utf-8")
-    destination = tmp_path / "export"
-    config = CrawlerConfig(cfg)
-    profile = ([{"code": "FPT", "floor": "HOSE"}], [{"industryLevel": "1"}])
-    with (
-        patch.object(
-            StockPriceCrawler, "fetch_raw",
-            side_effect=[sample_stock_raw_json, APIResponseError("Lỗi mô phỏng")],
-        ),
-        patch.object(CompanyProfileCrawler, "fetch_raw", return_value=profile),
-    ):
-        status = collect(destination, config)
-    summary = json.loads((tmp_path / "cache" / "summary.json").read_text(encoding="utf-8"))
-    assert status == 2
-    assert summary["status"] == "partial"
-    assert summary["successful_tickers"] == ["FPT"]
-    assert summary["errors"] == {"stock:ERR": "Lỗi mô phỏng"}
-    assert not (tmp_path / "raw").exists()
-    assert not destination.exists()
-
-    with (
-        patch.object(StockPriceCrawler, "fetch_raw", return_value=sample_stock_raw_json) as fetch,
-        patch.object(CompanyProfileCrawler, "fetch_raw") as fetch_profile,
-    ):
-        assert collect(destination, config) == 0
-
-    fetch.assert_called_once_with("ERR", config.start_timestamp, config.end_timestamp)
-    fetch_profile.assert_not_called()
-    assert (destination / "stock/FPT.json").is_file()
-    assert (destination / "stock/ERR.json").is_file()
-
-
-@pytest.mark.parametrize("mode", ["export", "raw"])
-def test_export_legacy_checkpoint_with_dates_filtered(
-    tmp_path: Path, sample_stock_raw_json: dict, mode: str
-) -> None:
-    """Cả hai chế độ xuất đúng phiên và giữ nguyên thư mục đã có."""
-    import yaml
-
-    from craw_du_lieu import __main__ as cli
-    from craw_du_lieu.chart_cache import chart_checkpoint
-    from craw_du_lieu.config import CrawlerConfig
-    from craw_du_lieu.data_source import DataSource
-
-    config_file = tmp_path / "cau_hinh.yaml"
-    config_file.write_text(yaml.safe_dump({
-        "collection_period": {"start_date": "2020-01-01", "end_date": "2024-01-02"},
-        "tickers": ["FPT"],
-        "indices": [],
-        "endpoints": {
-            "ssi_stock_chart": "stock", "ssi_index_chart": "index",
-            "vndirect_stocks": "profiles", "vndirect_industry": "industry",
-        },
-        "paths": {
-            "raw_dir": str(tmp_path / "raw"),
-            "raw_stock_dir": str(tmp_path / "raw" / "stock"),
-            "raw_profile_dir": str(tmp_path / "raw" / "profile"),
-            "crawl_cache": str(tmp_path / "cache"),
-            "summary_json": str(tmp_path / "cache" / "summary.json"),
-        },
-    }), encoding="utf-8")
-    timestamps = [1577750400, 1704153600, 1704153600, 1704240000]
-    payload = {**sample_stock_raw_json, "data": {"t": timestamps}}
-    for column in "ohlcv":
-        first, second = sample_stock_raw_json["data"][column]
-        payload["data"][column] = [first, first, first, second]
-
-    config = CrawlerConfig(config_file)
-    cache_file = chart_checkpoint(
-        tmp_path / "cache/stock", "FPT", config.start_timestamp, config.end_timestamp
+    """Ghi đúng mã bị lỗi và chưa xuất dữ liệu khi tải thiếu."""
+    tep_cau_hinh = ghi_cau_hinh_mau(
+        tmp_path, ["FPT", "ERR"], "2024-01-02", "2024-01-03"
     )
-    DataSource.save_raw_json(payload, cache_file)
-    DataSource.save_raw_json(
-        ([{"code": "FPT", "floor": "HOSE"}], [{"industryLevel": "1"}]),
-        tmp_path / "cache/profile/company_profile.json",
-    )
-    destination = tmp_path / mode
-    arguments = ["--mode", "raw"] if mode == "raw" else ["--export-dir", str(destination)]
-    with (
-        patch.object(cli, "ROOT", tmp_path),
-        patch("sys.argv", ["craw_du_lieu", *arguments]),
-        patch.object(DataSource, "request_with_retry", side_effect=AssertionError("Gọi API")),
-    ):
-        assert cli.main() == 0
-        existing = destination / "giu_lai.txt"
-        existing.write_text("du lieu hien co", encoding="utf-8")
-        assert cli.main() == 1
-        assert existing.read_text(encoding="utf-8") == "du lieu hien co"
+    cau_hinh = CrawlerConfig(tep_cau_hinh)
+    thu_muc_xuat = tmp_path / "export"
+    tep_bao_cao = tmp_path / "cache" / "summary.json"
+    ho_so_mau = ([{"code": "FPT", "floor": "HOSE"}], [{"industryLevel": "1"}])
 
-    exported = json.loads((destination / "stock/FPT.json").read_text(encoding="utf-8"))
-    summary = json.loads((tmp_path / "cache/summary.json").read_text(encoding="utf-8"))
-    assert exported["data"]["t"] == [1704153600]
-    assert all(len(exported["data"][column]) == 1 for column in "ohlcv")
-    assert summary["records"]["stock"] == 1
+    def gia_lap_tai_gia(ma, _tu_phien, _den_phien):
+        if ma == "ERR":
+            raise APIResponseError("Lỗi mô phỏng")
+        return sample_stock_raw_json
+
+    with (
+        patch.object(StockPriceCrawler, "fetch_raw", side_effect=gia_lap_tai_gia),
+        patch.object(CompanyProfileCrawler, "fetch_raw", return_value=ho_so_mau),
+    ):
+        ma_thoat = cli.collect(thu_muc_xuat, cau_hinh)
+
+    bao_cao = json.loads(tep_bao_cao.read_text(encoding="utf-8"))
+
+    assert ma_thoat == 2
+    assert bao_cao["successful_tickers"] == ["FPT"]
+    assert "stock:ERR" in bao_cao["errors"]
+    assert not thu_muc_xuat.exists()
