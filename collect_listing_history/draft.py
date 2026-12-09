@@ -10,7 +10,7 @@ from .config import CAU_HINH, MA, LoiDuLieu
 from .csv_io import an_toan_csv, doc_csv
 from .listing_events import trich_moc
 from .project_data import doc_cau_hinh, doc_du_lieu_du_an
-from .source_documents import doc_van_ban, tai_nguon
+from .source_documents import doc_nguon
 
 
 COT_NHAP = (
@@ -51,9 +51,9 @@ def thu_thap(
                 try:
                     if not MA.fullmatch(dong["ma"]):
                         raise LoiDuLieu("Mã chứng khoán không hợp lệ")
-                    tep = tai_nguon(phien, dong["url"], bo_dem, offline)
+                    tep, van_ban = doc_nguon(phien, dong["url"], bo_dem, offline)
                     dong["tep_nguon"] = str(tep)
-                    tim_duoc = trich_moc(doc_van_ban(tep, dong["url"]))
+                    tim_duoc = trich_moc(van_ban)
                     cac_moc = [
                         moc for moc in tim_duoc
                         if dau <= date.fromisoformat(moc["ngay_goi_y"]) <= cuoi
