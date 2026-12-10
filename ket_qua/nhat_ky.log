@@ -1,0 +1,12 @@
+2026-12-10 16:06:54,111 INFO Bắt đầu nap
+2026-12-10 16:06:56,895 INFO VNINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-10 16:06:56,900 INFO HNXINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-10 16:06:57,360 INFO nap | vào=262542 | ra=262542 | loại=0 | giữ mọi dòng giá khi ghép
+2026-12-10 16:06:57,364 INFO Bắt đầu lam-sach
+2026-12-10 16:06:59,328 INFO lam-sach | vào=262542 | ra=262542 | loại=0
+2026-12-10 16:06:59,329 INFO Lý do loại: giá không hợp lệ=0; bản ghi trùng=0; còn lại do khóa hoặc ngày
+2026-12-10 16:06:59,348 INFO Bắt đầu phan-tich
+2026-12-10 16:07:01,739 INFO phan-tich | vào=262542 dòng giá | ra=164 dòng tổng hợp
+2026-12-10 16:07:01,739 INFO Loại khỏi so sánh sàn: 44 mã–năm thiếu hoặc có nhiều sàn, 0 mã–năm chưa xác minh
+2026-12-10 16:07:01,748 INFO Bắt đầu bieu-do
+2026-12-10 16:07:03,712 INFO bieu-do | vào=164 dòng tổng hợp | ra=3 PNG | loại=0 bảng

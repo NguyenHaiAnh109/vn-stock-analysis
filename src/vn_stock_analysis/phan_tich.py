@@ -9,7 +9,7 @@ import pandas as pd
 
 from .cau_hinh import CauHinh
 from .lam_sach import COT_BAT_BUOC
-from .lop_co_so import DuLieuError, kiem_tra_cot, thay_tep_tu_ban_tam
+from .lop_co_so import DuLieuError, kiem_tra_cot
 
 KHOA_MA_NAM = ["ma", "nam"]
 KHOA_NGANH_SAN_NAM = ["nganh", "san", "nam"]
@@ -516,32 +516,3 @@ class BoRuiRo:
             ket_qua["dong_gop_cao_nhat_pct"] = float(dau["dong_gop_pct"])
             ket_qua["ty_trong_binh_quan_nganh_dau_pct"] = float(dau["ty_trong_binh_quan_pct"])
         return ket_qua
-
-
-if __name__ == "__main__":
-    from pathlib import Path
-    from tempfile import TemporaryDirectory
-
-    from .nap import tao_bo_nap
-
-    cau_hinh = CauHinh()
-    tep_gia = cau_hinh.duong_dan("processed") / "gia_sach_theo_phien.csv"
-    gia = pd.read_csv(tep_gia, parse_dates=["ngay"])
-    # Gán lại sàn cho bản trong bộ nhớ để chỉ dùng nhãn đã xác minh.
-    gia[["san", "nguon_san"]] = pd.NA
-    tao_bo_nap(cau_hinh)._gan_lich_su(gia, cau_hinh.duong_dan("listing_history"))
-
-    phan_tich = BoPhanTich(cau_hinh)
-    cac_bang = {
-        "b1_nganh_san_nam.csv": phan_tich.tong_hop(gia, KHOA_NGANH_SAN_NAM),
-        "b2_phan_hoa_theo_nam.csv": phan_tich.phan_hoa(gia),
-        "b3_dong_gop_phuong_sai_nganh.csv": BoRuiRo(cau_hinh).tinh_theo_san_xac_minh(gia),
-    }
-    thu_muc_bang = cau_hinh.duong_dan("results") / "bang"
-    thu_muc_bang.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=thu_muc_bang) as thu_muc_tam:
-        noi_ghi_tam = Path(thu_muc_tam)
-        for ten_tep, bang in cac_bang.items():
-            bang.to_csv(noi_ghi_tam / ten_tep, index=False)
-        for ten_tep in cac_bang:
-            thay_tep_tu_ban_tam(noi_ghi_tam / ten_tep, thu_muc_bang / ten_tep)

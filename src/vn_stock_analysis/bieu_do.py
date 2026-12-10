@@ -3,11 +3,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 
 from .cau_hinh import CauHinh
 from .lop_co_so import DuLieuError, kiem_tra_cot, thay_tep_tu_ban_tam
@@ -36,16 +35,16 @@ def _cau_hinh_font() -> None:
     plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "sans-serif"]
 
 
-def _luu_hinh(fig, duong_dan: str | Path) -> Path:
+def _luu_hinh(fig: Figure, duong_dan: str | Path, dpi: int) -> Path:
     try:
         out = _chuan_bi_duong_dan(duong_dan)
-        fig.savefig(out, dpi=200, bbox_inches="tight")
+        fig.savefig(out, dpi=dpi, bbox_inches="tight")
         return out
     finally:
         plt.close(fig)
 
 
-def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path) -> Path:
+def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
     """Hình 1: So sánh trung vị lợi suất và biến động năm theo ngành–sàn (từ bảng B1)."""
     kiem_tra_cot(b1, COT_B1)
     if b1.empty:
@@ -135,10 +134,10 @@ def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path) -> Path:
     )
     fig.tight_layout(rect=[0, 0, 1, 0.94])
 
-    return _luu_hinh(fig, duong_dan)
+    return _luu_hinh(fig, duong_dan, dpi)
 
 
-def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path) -> Path:
+def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
     """Hình 2: So sánh thước đo phân hóa giữa sàn và giữa ngành qua các năm (từ bảng B2)."""
     kiem_tra_cot(b2, COT_B2)
     if b2.empty:
@@ -194,10 +193,10 @@ def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path) -> Path:
     ax.legend(loc="upper right", frameon=True, fontsize=9.5)
 
     fig.tight_layout()
-    return _luu_hinh(fig, duong_dan)
+    return _luu_hinh(fig, duong_dan, dpi)
 
 
-def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path) -> Path:
+def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
     """Hình 3: Xếp hạng tỷ lệ đóng góp phương sai theo ngành (từ bảng B3)."""
     kiem_tra_cot(b3, COT_B3)
     if b3.empty:
@@ -216,7 +215,7 @@ def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path) -> Path:
         ax.set_title("Hình 3: Đóng góp phương sai theo ngành", fontsize=12.5, fontweight="bold", pad=14)
         ax.set_axis_off()
         ax.text(0.5, 0.5, thong_bao, transform=ax.transAxes, ha="center", va="center", fontsize=12)
-        return _luu_hinh(fig, duong_dan)
+        return _luu_hinh(fig, duong_dan, dpi)
 
     du_lieu = du_lieu.sort_values("dong_gop_pct", ascending=True).reset_index(drop=True)
     nganh = du_lieu["nganh"].astype(str).tolist()
@@ -273,7 +272,7 @@ def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path) -> Path:
     ax.legend(handles=chu_giai, loc="lower right", frameon=True, fontsize=9)
 
     fig.tight_layout()
-    return _luu_hinh(fig, duong_dan)
+    return _luu_hinh(fig, duong_dan, dpi)
 
 
 def ve_tat_ca_bieu_do(
@@ -281,6 +280,8 @@ def ve_tat_ca_bieu_do(
     b2: pd.DataFrame,
     b3: pd.DataFrame,
     thu_muc_ra: str | Path | None = None,
+    *,
+    dpi: int = 200,
 ) -> dict[str, Path]:
     """Vẽ từ B1–B3 đã có và chỉ đưa các PNG vào thư mục đích khi cả ba đã vẽ xong."""
     if thu_muc_ra is None:
@@ -291,23 +292,54 @@ def ve_tat_ca_bieu_do(
     with TemporaryDirectory(dir=dich.parent) as thu_muc_tam:
         tam = Path(thu_muc_tam)
         cac_hinh = {
-            "hinh_1": ve_hinh_1_nganh_san(b1, tam / "h1_loi_suat_bien_dong_nganh_san.png"),
-            "hinh_2": ve_hinh_2_phan_hoa(b2, tam / "h2_phan_hoa_theo_nam.png"),
-            "hinh_3": ve_hinh_3_dong_gop_rui_ro(b3, tam / "h3_dong_gop_phuong_sai_nganh.png"),
+            "hinh_1": ve_hinh_1_nganh_san(b1, tam / "h1_loi_suat_bien_dong_nganh_san.png", dpi=dpi),
+            "hinh_2": ve_hinh_2_phan_hoa(b2, tam / "h2_phan_hoa_theo_nam.png", dpi=dpi),
+            "hinh_3": ve_hinh_3_dong_gop_rui_ro(
+                b3, tam / "h3_dong_gop_phuong_sai_nganh.png", dpi=dpi,
+            ),
         }
         dich.mkdir(exist_ok=True)
         return {khoa: thay_tep_tu_ban_tam(tep, dich / tep.name) for khoa, tep in cac_hinh.items()}
 
 
-def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path | None = None) -> list[Path]:
-    """Tính B1–B3 từ bảng giá sạch và trả đường dẫn PNG theo thứ tự Hình 1 đến 3.
+class BoBieuDo:
+    """Tính ba bảng từ dữ liệu sạch để vẽ các hình tương ứng."""
 
-    B1 và B2 dùng các mã–năm có sàn đã xác minh qua cột nguồn sàn.
-    B3 dùng các cặp phiên HOSE/HNX đã xác minh qua cột nguồn sàn.
+    def __init__(self, cau_hinh: CauHinh) -> None:
+        """Nhận cấu hình dùng cho cả phép phân tích và phép tính rủi ro.
+
+        Tham so:
+            cau_hinh: Cấu hình phân tích của đồ án.
+        """
+        self._cau_hinh = cau_hinh
+
+    def ve(self, df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
+        """Vẽ ba biểu đồ từ dữ liệu theo sàn đã xác minh.
+
+        Tham so:
+            df: Bảng giá theo phiên đã làm sạch.
+            thu_muc_ra: Thư mục chứa các PNG.
+        Tra ve:
+            Đường dẫn PNG theo thứ tự Hình 1 đến Hình 3.
+        Ngoai le:
+            DuLieuError: Dữ liệu thiếu, sai lược đồ hoặc chưa đủ mẫu.
+        """
+        phan_tich = BoPhanTich(self._cau_hinh)
+        b1 = phan_tich.tong_hop(df, KHOA_NGANH_SAN_NAM)
+        b2 = phan_tich.phan_hoa(df)
+        b3 = BoRuiRo(self._cau_hinh).tinh_theo_san_xac_minh(df)
+        return list(ve_tat_ca_bieu_do(b1, b2, b3, thu_muc_ra).values())
+
+
+def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
+    """Vẽ ba hình từ bảng giá sạch.
+
+    Tham so:
+        df: Bảng giá theo phiên đã làm sạch.
+        thu_muc_ra: Thư mục chứa các PNG.
+    Tra ve:
+        Đường dẫn PNG theo thứ tự Hình 1 đến Hình 3.
+    Ngoai le:
+        DuLieuError: Dữ liệu thiếu, sai lược đồ hoặc chưa đủ mẫu.
     """
-    cau_hinh = CauHinh()
-    phan_tich = BoPhanTich(cau_hinh)
-    b1 = phan_tich.tong_hop(df, KHOA_NGANH_SAN_NAM)
-    b2 = phan_tich.phan_hoa(df)
-    b3 = BoRuiRo(cau_hinh).tinh_theo_san_xac_minh(df)
-    return list(ve_tat_ca_bieu_do(b1, b2, b3, thu_muc_ra).values())
+    return BoBieuDo(CauHinh()).ve(df, thu_muc_ra)

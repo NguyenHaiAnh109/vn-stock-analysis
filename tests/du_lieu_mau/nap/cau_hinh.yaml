@@ -1,0 +1,22 @@
+collection_period:
+  start_date: "2020-12-01"
+  end_date: "2020-12-09"
+
+tickers: [ACB]
+exchanges: [HOSE, HNX]
+indices:
+  - code: VNINDEX
+
+paths:
+  raw_dir: raw
+  raw_stock_dir: raw/gia
+  raw_profile_dir: raw/ho_so
+  stocks_profile_file: raw/ho_so/doanh_nghiep.json
+  industry_profile_file: raw/ho_so/nganh.json
+  raw_index_dir: raw/chi_so
+  listing_history: lich_su_niem_yet.csv
+
+analysis:
+  industry_level: 1
+  price_columns: [ma, ngay, san, nganh, gia_dong_cua]
+  category_aliases: {}
