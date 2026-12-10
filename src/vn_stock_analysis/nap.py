@@ -1,4 +1,4 @@
-"""Đọc và ghép bảng giá SSI, hồ sơ doanh nghiệp và phân ngành VNDIRECT."""
+"""Đọc CSV đã ghép hoặc kết hợp giá, hồ sơ và lịch sử niêm yết từ dữ liệu nguồn."""
 
 import logging
 from pathlib import Path
@@ -19,13 +19,16 @@ def _doc_csv(tep: Path) -> pd.DataFrame:
 
 
 def _ngay_phien(payload: dict, tep: Path) -> pd.DatetimeIndex:
-    data = payload.get("data")
-    if payload.get("code") != "SUCCESS" or not isinstance(data, dict):
+    du_lieu = payload.get("data")
+    if payload.get("code") != "SUCCESS" or not isinstance(du_lieu, dict):
         raise DuLieuError(f"Tệp {tep.name}: Phản hồi giá không thành công")
-    moc = data.get("t")
-    if not isinstance(moc, list):
+
+    moc_thoi_gian = du_lieu.get("t")
+    if not isinstance(moc_thoi_gian, list):
         raise DuLieuError(f"Tệp {tep.name}: Thiếu danh sách thời điểm t")
-    return pd.to_datetime(moc, unit="s", errors="coerce", utc=True).tz_convert(None).normalize()
+
+    thoi_diem = pd.to_datetime(moc_thoi_gian, unit="s", errors="coerce", utc=True)
+    return thoi_diem.tz_convert(None).normalize()
 
 
 class NguonGia(NguonDuLieu):
@@ -39,7 +42,9 @@ class NguonGia(NguonDuLieu):
         Tra ve:
             Bộ đọc giá sử dụng danh sách mã riêng.
         """
-        self._cac_ma = list(dict.fromkeys(ma.strip().upper() for ma in cac_ma))
+        cac_ma_chuan = [ma.strip().upper() for ma in cac_ma]
+        # Bỏ mã trùng và giữ thứ tự xuất hiện đầu tiên.
+        self._cac_ma = list(dict.fromkeys(cac_ma_chuan))
 
     def __len__(self) -> int:
         """Trả về số mã cần đọc."""
@@ -55,18 +60,23 @@ class NguonGia(NguonDuLieu):
         Ngoai le:
             DuLieuError: Danh sách mã rỗng, thiếu tệp hoặc dữ liệu giá sai cấu trúc.
         """
-        if not self:
+        if len(self) == 0:
             raise DuLieuError("Danh sách mã giá rỗng")
-        return pd.concat([self._nap_ma(thu_muc, ma) for ma in self._cac_ma], ignore_index=True)
+
+        cac_bang_gia = []
+        for ma in self._cac_ma:
+            bang_gia = self._nap_ma(thu_muc, ma)
+            cac_bang_gia.append(bang_gia)
+        return pd.concat(cac_bang_gia, ignore_index=True)
 
     def _nap_ma(self, thu_muc: Path, ma: str) -> pd.DataFrame:
         tep = thu_muc / f"{ma}.json"
-        payload = self.doc_json(tep, dict)
-        ngay = _ngay_phien(payload, tep)
-        gia = payload["data"].get("c")
-        if not isinstance(gia, list) or len(gia) != len(ngay):
+        phan_hoi = self.doc_json(tep, dict)
+        ngay = _ngay_phien(phan_hoi, tep)
+        gia_dong_cua = phan_hoi["data"].get("c")
+        if not isinstance(gia_dong_cua, list) or len(gia_dong_cua) != len(ngay):
             raise DuLieuError(f"Tệp {tep.name}: Số giá đóng cửa c không khớp số thời điểm t")
-        return pd.DataFrame({"ma": ma, "ngay": ngay, "gia_dong_cua": gia})
+        return pd.DataFrame({"ma": ma, "ngay": ngay, "gia_dong_cua": gia_dong_cua})
 
 
 class NguonHoSo(NguonDuLieu):
@@ -108,7 +118,8 @@ class NguonHoSo(NguonDuLieu):
         if ho_so["ma"].duplicated().any():
             raise DuLieuError(f"Tệp {tep.name}: Có mã hồ sơ trùng")
 
-        ho_so["nganh"] = ho_so["ma"].map(self._doc_nganh(thu_muc / self._tep_nganh))
+        bang_tra_nganh = self._doc_nganh(thu_muc / self._tep_nganh)
+        ho_so["nganh"] = ho_so["ma"].map(bang_tra_nganh)
         return ho_so
 
     def _doc_nganh(self, tep: Path) -> dict[str, str]:
@@ -161,15 +172,22 @@ class BoNap:
         """
         if duong_dan.is_file():
             bang = _doc_csv(duong_dan)
-            kiem_tra_cot(bang, set(self._cau_hinh.phan_tich["price_columns"]))
+            cot_bat_buoc = set(self._cau_hinh.phan_tich["price_columns"])
+            kiem_tra_cot(bang, cot_bat_buoc)
             return bang
 
-        gia = self._gia.nap(self._thu_muc_nguon(duong_dan, "raw_stock_dir"))
-        ho_so = self._ho_so.nap(self._thu_muc_nguon(duong_dan, "raw_profile_dir"))
-        df = gia.merge(ho_so, on="ma", how="left", validate="many_to_one")
-        self._gan_san(df)
-        df["phien"] = self._lich_phien(df, duong_dan).get_indexer(df["ngay"])
-        return df.drop(columns=["san_hien_tai", "ngay_niem_yet"])
+        thu_muc_gia = self._thu_muc_nguon(duong_dan, "raw_stock_dir")
+        bang_gia = self._gia.nap(thu_muc_gia)
+        thu_muc_ho_so = self._thu_muc_nguon(duong_dan, "raw_profile_dir")
+        bang_ho_so = self._ho_so.nap(thu_muc_ho_so)
+
+        # Giữ cả những dòng giá chưa tìm được hồ sơ theo mã.
+        bang_da_ghep = bang_gia.merge(bang_ho_so, on="ma", how="left", validate="many_to_one")
+        self._gan_san(bang_da_ghep)
+
+        lich_phien = self._lich_phien(bang_da_ghep, duong_dan)
+        bang_da_ghep["phien"] = lich_phien.get_indexer(bang_da_ghep["ngay"])
+        return bang_da_ghep.drop(columns=["san_hien_tai", "ngay_niem_yet"])
 
     def _thu_muc_nguon(self, duong_dan: Path, khoa: str) -> Path:
         raw = self._cau_hinh.duong_dan("raw_dir")
@@ -180,11 +198,14 @@ class BoNap:
 
     def _gan_san(self, df: pd.DataFrame) -> None:
         ngay_niem_yet = pd.to_datetime(df["ngay_niem_yet"], errors="coerce")
-        df["san"] = df["san_hien_tai"].where(df["ngay"].ge(ngay_niem_yet))
+        da_toi_ngay_niem_yet = df["ngay"].ge(ngay_niem_yet)
+        df["san"] = df["san_hien_tai"].where(da_toi_ngay_niem_yet)
         df["nguon_san"] = df["san"].notna().map({True: "ho_so_hien_tai", False: pd.NA})
-        tep = self._cau_hinh.duong_dan("listing_history")
-        if tep.is_file():
-            self._gan_lich_su(df, tep)
+
+        # Lịch sử niêm yết được ưu tiên khi có khoảng khớp ngày giao dịch.
+        tep_lich_su = self._cau_hinh.duong_dan("listing_history")
+        if tep_lich_su.is_file():
+            self._gan_lich_su(df, tep_lich_su)
 
     def _lich_phien(self, df: pd.DataFrame, duong_dan: Path) -> pd.DatetimeIndex:
         lich = pd.DatetimeIndex(df["ngay"].dropna().unique())
@@ -206,17 +227,23 @@ class BoNap:
         da_gan = pd.Series(False, index=df.index)
         cac_san = self._cau_hinh.du_lieu["exchanges"]
         for dong in lich_su.itertuples(index=False):
-            if pd.isna(dong.tu_ngay) or pd.isna(dong.den_ngay) or dong.tu_ngay > dong.den_ngay:
+            thieu_moc_ngay = pd.isna(dong.tu_ngay) or pd.isna(dong.den_ngay)
+            if thieu_moc_ngay or dong.tu_ngay > dong.den_ngay:
                 raise DuLieuError(f"{tep.name}: Khoảng niêm yết không hợp lệ của {dong.ma}")
             san = str(dong.san).strip().upper()
             if san not in cac_san:
                 raise DuLieuError(f"{tep.name}: Sàn không hợp lệ của {dong.ma}")
-            chon = df["ma"].eq(str(dong.ma).strip().upper())
-            chon &= df["ngay"].between(dong.tu_ngay, dong.den_ngay)
-            if (da_gan & chon).any():
+
+            ma_niem_yet = str(dong.ma).strip().upper()
+            cung_ma = df["ma"].eq(ma_niem_yet)
+            trong_khoang_niem_yet = df["ngay"].between(dong.tu_ngay, dong.den_ngay)
+            dong_khop = cung_ma & trong_khoang_niem_yet
+
+            # Mỗi dòng giá chỉ được khớp với một khoảng niêm yết.
+            if (da_gan & dong_khop).any():
                 raise DuLieuError(f"{tep.name}: Khoảng niêm yết chồng lấn của {dong.ma}")
-            df.loc[chon, ["san", "nguon_san"]] = [san, "lich_su_niem_yet"]
-            da_gan |= chon
+            df.loc[dong_khop, ["san", "nguon_san"]] = [san, "lich_su_niem_yet"]
+            da_gan = da_gan | dong_khop
 
 
 def tao_bo_nap(cau_hinh: CauHinh) -> BoNap:

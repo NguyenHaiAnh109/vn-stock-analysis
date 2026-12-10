@@ -1,0 +1,75 @@
+{
+  "nhom": "",
+  "thanh_vien": [],
+  "cau_hoi": "Trong giai đoạn 2016-2025, tỷ suất sinh lời và độ biến động giá cổ phiếu khác nhau như thế nào giữa các nhóm ngành trên sàn HOSE và HNX; trong đó độ biến động phân hóa mạnh hơn theo biên độ sàn giao dịch hay đặc thù ngành, và nhóm ngành nào kéo rủi ro biến động toàn thị trường lên cao nhất?",
+  "nguon_du_lieu": [
+    {
+      "ten": "Giá cổ phiếu SSI",
+      "loai": "json",
+      "duong_dan": "data/raw/source_a_stock_price"
+    },
+    {
+      "ten": "Hồ sơ doanh nghiệp VNDIRECT",
+      "loai": "json",
+      "duong_dan": "data/raw/source_b_company_profile/stocks_finfo_raw.json"
+    },
+    {
+      "ten": "Phân ngành ICB VNDIRECT",
+      "loai": "json",
+      "duong_dan": "data/raw/source_b_company_profile/industry_classification_raw.json"
+    },
+    {
+      "ten": "Chuỗi chỉ số SSI",
+      "loai": "json",
+      "duong_dan": "data/raw/source_c_market_index"
+    },
+    {
+      "ten": "Lịch sử niêm yết",
+      "loai": "csv",
+      "duong_dan": "data/external/lich_su_niem_yet.csv"
+    }
+  ],
+  "so_dong_tho": 262542,
+  "so_dong_sach": 262542,
+  "thong_ke_lam_sach": {
+    "gia_tri_thieu": 7928,
+    "ban_ghi_trung": 0,
+    "kieu_sai": 0,
+    "danh_muc_chuan_hoa": 260052
+  },
+  "ket_qua": {
+    "so_nam_du_du_lieu": 10,
+    "so_nam_nganh_manh_hon": 4,
+    "so_nam_san_manh_hon": 6,
+    "so_nam_bang_nhau": 0,
+    "so_nam_thieu_du_lieu": 0,
+    "so_ma_nam_khong_gan_duoc_mot_san": 44,
+    "so_ma_nam_gan_san_chua_xac_minh": 0,
+    "loi_suat_cao_nhat_nhom": "FINANCIALS / HNX / 2021",
+    "loi_suat_cao_nhat_pct": 169.57605985037407,
+    "loi_suat_cao_nhat_so_ma": 7,
+    "bien_dong_cao_nhat_nhom": "OIL & GAS / HNX / 2022",
+    "bien_dong_cao_nhat_pct": 71.73793150985665,
+    "bien_dong_cao_nhat_so_ma": 3,
+    "so_phien_danh_muc": 2499,
+    "so_ma_danh_muc": 111,
+    "so_nganh_dong_gop_am": 0,
+    "tong_dong_gop_pct": 99.99999999999999,
+    "nganh_dong_gop_cao_nhat": "FINANCIALS",
+    "dong_gop_cao_nhat_pct": 39.45336488801372,
+    "ty_trong_binh_quan_nganh_dau_pct": 35.24392825692008
+  },
+  "hinh": [
+    "ket_qua/hinh/h1_loi_suat_bien_dong_nganh_san.png",
+    "ket_qua/hinh/h2_phan_hoa_theo_nam.png",
+    "ket_qua/hinh/h3_dong_gop_phuong_sai_nganh.png"
+  ],
+  "bang": [
+    "ket_qua/bang/b1_nganh_san_nam.csv",
+    "ket_qua/bang/b2_phan_hoa_theo_nam.csv",
+    "ket_qua/bang/b3_dong_gop_phuong_sai_nganh.csv"
+  ],
+  "seed": 20262,
+  "phien_ban_python": "3.14.7",
+  "thoi_gian_chay_giay": 9.609
+}
