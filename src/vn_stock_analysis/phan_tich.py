@@ -41,13 +41,13 @@ class BoPhanTich:
         return gia_tri
 
     def theo_ma_nam(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Tính lợi suất và biến động theo từng mã–năm.
+        """Tính lợi suất và biến động theo từng mã-năm.
 
         Tham so:
             df: Bảng giá có đủ các phiên của lịch chung trong các năm cần phân tích.
                 Cột phien, nếu có, là số thứ tự phiên chung do bộ nạp tạo.
         Tra ve:
-            Một dòng mỗi mã–năm. Chỉ tiêu ở đơn vị phần trăm, kèm số lợi suất
+            Một dòng mỗi mã-năm. Chỉ tiêu ở đơn vị phần trăm, kèm số lợi suất
             ngày hợp lệ, nhãn sàn và cờ xác minh theo lịch sử niêm yết.
         Ngoai le:
             DuLieuError: Bảng rỗng, thiếu cột, khóa không hợp lệ hoặc toàn bộ giá sai.
@@ -117,7 +117,7 @@ class BoPhanTich:
         for cot in ("ma", "san", "nganh"):
             bang[cot] = bang[cot].astype("string").str.strip().str.upper().replace("", pd.NA)
         if bang[["ma", "ngay"]].isna().any().any() or bang.duplicated(["ma", "ngay"]).any():
-            raise DuLieuError("Khóa ma–ngay phải đầy đủ và duy nhất")
+            raise DuLieuError("Khóa ma-ngay phải đầy đủ và duy nhất")
 
         if "phien" in bang:
             phien = pd.to_numeric(bang["phien"], errors="coerce")
@@ -144,7 +144,7 @@ class BoPhanTich:
         return bang.sort_values(["ma", "phien"])
 
     def tong_hop(self, df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
-        """Tổng hợp các chỉ tiêu cấp mã–năm theo những cột được chọn.
+        """Tổng hợp các chỉ tiêu cấp mã-năm theo những cột được chọn.
 
         Tham so:
             df: Bảng giá theo phiên đã làm sạch.
@@ -152,7 +152,7 @@ class BoPhanTich:
         Tra ve:
             Trung vị và số mã hợp lệ riêng cho từng chỉ tiêu. Trung vị thiếu
             khi nhóm có ít mã hơn ngưỡng cấu hình. Nếu nhóm theo sàn, chỉ
-            tính các mã–năm có sàn đã xác minh từ lịch sử niêm yết.
+            tính các mã-năm có sàn đã xác minh từ lịch sử niêm yết.
         Ngoai le:
             DuLieuError: Bảng đầu vào hoặc danh sách cột nhóm không hợp lệ.
         """
@@ -426,7 +426,7 @@ class BoRuiRo:
         for cot in ("ma", "nganh"):
             bang[cot] = bang[cot].astype("string").str.strip().str.upper().replace("", pd.NA)
         if bang[["ma", "ngay"]].isna().any().any() or bang.duplicated(["ma", "ngay"]).any():
-            raise DuLieuError("Khóa ma–ngay phải đầy đủ và duy nhất")
+            raise DuLieuError("Khóa ma-ngay phải đầy đủ và duy nhất")
  
         if "phien" in bang:
             phien = pd.to_numeric(bang["phien"], errors="coerce")

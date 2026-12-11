@@ -51,7 +51,7 @@ class NguonGia(NguonDuLieu):
         return len(self._cac_ma)
 
     def nap(self, thu_muc: Path) -> pd.DataFrame:
-        """Đọc từng tệp giá SSI và nối thành bảng mã–phiên.
+        """Đọc từng tệp giá SSI và nối thành bảng mã-phiên.
 
         Tham so:
             thu_muc: Thư mục JSON giá, mỗi mã tương ứng một tệp.
