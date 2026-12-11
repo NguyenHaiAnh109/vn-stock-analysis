@@ -29,7 +29,7 @@ class BoLamSach:
         Tham so:
             df: Bảng giá gốc, giữ nguyên sau khi gọi.
         Tra ve:
-            Bảng mới, khóa mã–phiên duy nhất, kèm thống kê trong attrs.
+            Bảng mới, khóa mã-phiên duy nhất, kèm thống kê trong attrs.
         Ngoai le:
             DuLieuError: Thiếu cột, bảng rỗng, toàn bộ giá bị thiếu hoặc giá bị xung đột.
         """
@@ -99,7 +99,7 @@ class BoLamSach:
         trung = bang.duplicated(subset=KHOA_PHIEN, keep=False)
         gia_khac_nhau = bang.loc[trung].groupby(KHOA_PHIEN)["gia_dong_cua"].nunique()
         if gia_khac_nhau.gt(1).any():
-            raise DuLieuError("Khóa ma–ngay trùng với nhiều giá đóng cửa khác nhau")
+            raise DuLieuError("Khóa ma-ngay trùng với nhiều giá đóng cửa khác nhau")
         return int(bang.duplicated(subset=KHOA_PHIEN).sum())
 
     def thong_ke(self, truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:

@@ -1,4 +1,4 @@
-"""Vẽ ba biểu đồ tổng hợp kết quả phân tích HOSE–HNX (2016–2025)."""
+"""Vẽ ba biểu đồ tổng hợp kết quả phân tích HOSE-HNX (2016-2025)."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -45,7 +45,7 @@ def _luu_hinh(fig: Figure, duong_dan: str | Path, dpi: int) -> Path:
 
 
 def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
-    """Hình 1: So sánh trung vị lợi suất và biến động năm theo ngành–sàn (từ bảng B1)."""
+    """Hình 1: So sánh trung vị lợi suất và biến động năm theo ngành-sàn (từ bảng B1)."""
     kiem_tra_cot(b1, COT_B1)
     if b1.empty:
         raise DuLieuError("Bảng B1 rỗng, không thể vẽ Hình 1")
@@ -79,8 +79,8 @@ def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 2
     h = 0.36
 
     for ax, bang, nhan_x, tieu_de_con in [
-        (ax1, ls_pivot, "Trung vị lợi suất năm (%)", "A. Trung vị lợi suất năm theo ngành – sàn"),
-        (ax2, bd_pivot, "Trung vị biến động năm (%)", "B. Trung vị độ biến động năm theo ngành – sàn"),
+        (ax1, ls_pivot, "Trung vị lợi suất năm (%)", "A. Trung vị lợi suất năm theo ngành - sàn"),
+        (ax2, bd_pivot, "Trung vị biến động năm (%)", "B. Trung vị độ biến động năm theo ngành - sàn"),
     ]:
         hose_vals = bang["HOSE"].to_numpy(dtype=float) if "HOSE" in bang.columns else np.full(len(thu_tu), np.nan)
         hnx_vals = bang["HNX"].to_numpy(dtype=float) if "HNX" in bang.columns else np.full(len(thu_tu), np.nan)
@@ -125,9 +125,9 @@ def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 2
         frameon=True,
     )
     dau, cuoi = du_lieu["nam"].min(), du_lieu["nam"].max()
-    giai_doan = str(dau) if dau == cuoi else f"{dau}–{cuoi}"
+    giai_doan = str(dau) if dau == cuoi else f"{dau}-{cuoi}"
     fig.suptitle(
-        f"Hình 1: So sánh lợi suất và độ biến động theo ngành – sàn ({giai_doan})",
+        f"Hình 1: So sánh lợi suất và độ biến động theo ngành - sàn ({giai_doan})",
         fontsize=13,
         fontweight="bold",
         y=0.98,
@@ -283,7 +283,7 @@ def ve_tat_ca_bieu_do(
     *,
     dpi: int = 200,
 ) -> dict[str, Path]:
-    """Vẽ từ B1–B3 đã có và chỉ đưa các PNG vào thư mục đích khi cả ba đã vẽ xong."""
+    """Vẽ từ B1-B3 đã có và chỉ đưa các PNG vào thư mục đích khi cả ba đã vẽ xong."""
     if thu_muc_ra is None:
         dich = CauHinh().duong_dan("results") / "bieu_do"
     else:

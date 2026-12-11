@@ -78,7 +78,7 @@ def bang_dong_gop() -> pd.DataFrame:
 
 @pytest.fixture
 def bang_gia_tong_hop() -> pd.DataFrame:
-    """Bảng giá sạch nhỏ: 4 nhóm ngành–sàn × 8 mã, 126 phiên của năm 2024."""
+    """Bảng giá sạch nhỏ: 4 nhóm ngành-sàn × 8 mã, 126 phiên của năm 2024."""
     rng = np.random.default_rng(20262)
     ngay = pd.bdate_range("2024-01-02", periods=126)
     cac_bang = []
