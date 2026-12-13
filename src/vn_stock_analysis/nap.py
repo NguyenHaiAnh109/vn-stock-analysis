@@ -32,22 +32,46 @@ def _ngay_phien(payload: dict, tep: Path) -> pd.DatetimeIndex:
 
 
 class NguonGia(NguonDuLieu):
-    """Đọc giá đóng cửa SSI theo từng mã cổ phiếu."""
+    """Đọc giá đóng cửa điều chỉnh SSI theo từng mã cổ phiếu.
+
+    Tham so:
+        cac_ma: Danh sách mã cổ phiếu cần đọc.
+
+    Tra ve:
+        Đối tượng NguonGia dùng để nạp bảng giá theo phiên.
+
+    Ngoai le:
+        Không có ngoại lệ riêng khi khởi tạo với tham số đúng kiểu.
+    """
 
     def __init__(self, cac_ma: list[str]) -> None:
-        """Chuẩn bị danh sách mã để đọc.
+        """Chuẩn hóa danh sách mã và bỏ mã trùng.
 
         Tham so:
             cac_ma: Danh sách mã cổ phiếu từ cấu hình.
+
         Tra ve:
-            Bộ đọc giá sử dụng danh sách mã riêng.
+            None.
+
+        Ngoai le:
+            Không có ngoại lệ riêng khi tham số đúng kiểu.
         """
         cac_ma_chuan = [ma.strip().upper() for ma in cac_ma]
         # Bỏ mã trùng và giữ thứ tự xuất hiện đầu tiên.
         self._cac_ma = list(dict.fromkeys(cac_ma_chuan))
 
     def __len__(self) -> int:
-        """Trả về số mã cần đọc."""
+        """Đếm số mã cổ phiếu cần đọc.
+
+        Tham so:
+            Không có tham số ngoài đối tượng hiện tại.
+
+        Tra ve:
+            Số mã sau khi chuẩn hóa và bỏ mã trùng.
+
+        Ngoai le:
+            Không có.
+        """
         return len(self._cac_ma)
 
     def nap(self, thu_muc: Path) -> pd.DataFrame:
@@ -55,10 +79,13 @@ class NguonGia(NguonDuLieu):
 
         Tham so:
             thu_muc: Thư mục JSON giá, mỗi mã tương ứng một tệp.
+
         Tra ve:
-            Bảng gồm ma, ngay và gia_dong_cua_dieu_chinh.
+            DataFrame gồm ma, ngay và gia_dong_cua_dieu_chinh.
+
         Ngoai le:
-            DuLieuError: Danh sách mã rỗng, thiếu tệp hoặc dữ liệu giá sai cấu trúc.
+            DuLieuError: Danh sách mã rỗng, JSON không đọc được hoặc sai cấu trúc,
+            hay số giá không khớp số mốc thời gian.
         """
         if len(self) == 0:
             raise DuLieuError("Danh sách mã giá rỗng")
@@ -80,31 +107,51 @@ class NguonGia(NguonDuLieu):
 
 
 class NguonHoSo(NguonDuLieu):
-    """Đọc hồ sơ doanh nghiệp và gắn nhãn ngành ICB cho từng mã."""
+    """Đọc và hợp nhất hồ sơ doanh nghiệp với ngành ICB theo mã.
+
+    Tham so:
+        cap_nganh: Cấp ICB cần đọc.
+        tep_ho_so: Đường dẫn tệp hồ sơ tính từ thư mục nguồn.
+        tep_nganh: Đường dẫn tệp phân ngành tính từ thư mục nguồn.
+
+    Tra ve:
+        Đối tượng NguonHoSo dùng để nạp bảng hồ sơ và ngành.
+
+    Ngoai le:
+        Không có ngoại lệ riêng khi khởi tạo với tham số đúng kiểu.
+    """
 
     def __init__(self, cap_nganh: int, tep_ho_so: Path, tep_nganh: Path) -> None:
-        """Giữ cấp phân ngành và hai tên tệp lấy từ cấu hình.
+        """Lưu cấp ICB và đường dẫn hai tệp nguồn.
 
         Tham so:
             cap_nganh: Cấp ICB cần đọc.
             tep_ho_so: Đường dẫn tệp hồ sơ tính từ thư mục nguồn.
             tep_nganh: Đường dẫn tệp phân ngành tính từ thư mục nguồn.
+
         Tra ve:
-            Bộ đọc hồ sơ VNDIRECT.
+            None.
+
+        Ngoai le:
+            Không có ngoại lệ riêng khi tham số đúng kiểu.
         """
         self._cap_nganh = cap_nganh
         self._tep_ho_so = tep_ho_so
         self._tep_nganh = tep_nganh
 
     def nap(self, thu_muc: Path) -> pd.DataFrame:
-        """Đọc hồ sơ và ghép nhãn ngành theo mã.
+        """Đọc hồ sơ và ghép ngoài với bảng ngành ICB theo mã.
 
         Tham so:
             thu_muc: Thư mục chứa hai tệp VNDIRECT.
+
         Tra ve:
-            Bảng hồ sơ có một hàng cho mỗi mã.
+            DataFrame gồm ma, san_hien_tai, ngay_niem_yet và nganh.
+            Mỗi mã có mặt ở ít nhất một nguồn có một dòng. Trường thiếu giữ giá trị thiếu.
+
         Ngoai le:
-            DuLieuError: Thiếu cột, trùng mã hoặc một mã có nhiều ngành cùng cấp.
+            DuLieuError: JSON không đọc được hoặc sai cấu trúc, hồ sơ thiếu cột,
+            thiếu hoặc trùng mã, hay một mã có nhiều ngành cùng cấp.
         """
         tep = thu_muc / self._tep_ho_so
         ho_so = pd.DataFrame(self.doc_json(tep, list))
@@ -146,17 +193,33 @@ class NguonHoSo(NguonDuLieu):
 
 
 class BoNap:
-    """Kết hợp hai bộ đọc, đối chiếu sàn và lập lịch phiên dùng chung."""
+    """Nạp bảng giá và bổ sung thông tin ngành, sàn và phiên từ dữ liệu nguồn.
+
+    Tham so:
+        gia: Bộ đọc giá.
+        ho_so: Bộ đọc hồ sơ và ngành.
+        cau_hinh: Cấu hình vị trí nguồn và lịch sử niêm yết.
+
+    Tra ve:
+        Đối tượng BoNap dùng để đọc CSV hoặc ghép dữ liệu nguồn.
+
+    Ngoai le:
+        Không có ngoại lệ riêng khi khởi tạo với tham số đúng kiểu.
+    """
 
     def __init__(self, gia: NguonDuLieu, ho_so: NguonDuLieu, cau_hinh: CauHinh) -> None:
-        """Nhận các bộ đọc thay vì tự tạo chúng.
+        """Lưu các bộ đọc và cấu hình dùng khi nạp dữ liệu.
 
         Tham so:
             gia: Bộ đọc giá.
             ho_so: Bộ đọc hồ sơ và ngành.
             cau_hinh: Cấu hình vị trí nguồn và lịch sử niêm yết.
+
         Tra ve:
-            Bộ nạp sử dụng các nguồn đã nhận.
+            None.
+
+        Ngoai le:
+            Không có ngoại lệ riêng khi tham số đúng kiểu.
         """
         self._gia = gia
         self._ho_so = ho_so
@@ -167,10 +230,15 @@ class BoNap:
 
         Tham so:
             duong_dan: Đường dẫn một tệp CSV hoặc thư mục chứa dữ liệu nguồn.
+
         Tra ve:
-            Bảng giá có thể đưa vào bước làm sạch.
+            DataFrame đọc từ CSV hoặc bảng giữ các dòng giá và bổ sung ngành,
+            sàn, nguồn sàn và chỉ số phiên khi nạp từ thư mục raw.
+
         Ngoai le:
-            DuLieuError: Tệp nguồn sai cấu trúc, thiếu cột hoặc không đọc được.
+            DuLieuError: Tệp không đọc được, thiếu cột, dữ liệu nguồn sai cấu trúc,
+            đường dẫn nguồn sai hoặc lịch sử niêm yết không hợp lệ.
+            pandas.errors.MergeError: Bảng hồ sơ từ bộ đọc không có mã duy nhất.
         """
         if duong_dan.is_file():
             bang = _doc_csv(duong_dan)
@@ -253,10 +321,13 @@ def tao_bo_nap(cau_hinh: CauHinh) -> BoNap:
 
     Tham so:
         cau_hinh: Cấu hình nguồn, danh sách mã và cấp ICB.
+
     Tra ve:
-        Bộ nạp được ghép từ nguồn giá và nguồn hồ sơ.
+        BoNap được tạo từ bộ đọc giá và bộ đọc hồ sơ, ngành.
+
     Ngoai le:
-        DuLieuError: Đường dẫn hồ sơ nằm sai thư mục hoặc danh sách mã không hợp lệ.
+        DuLieuError: Danh sách mã sai kiểu, đường dẫn nguồn không hợp lệ
+        hoặc tệp VNDIRECT nằm ngoài thư mục hồ sơ.
     """
     cac_ma = cau_hinh.du_lieu.get("tickers")
     if not isinstance(cac_ma, list) or not all(isinstance(ma, str) for ma in cac_ma):
@@ -278,10 +349,13 @@ def nap_du_lieu(duong_dan: str | Path) -> pd.DataFrame:
     """Nạp tệp CSV hoặc thư mục dữ liệu thô theo lược đồ đồ án.
 
     Tham so:
-        duong_dan: Đường dẫn bảng CSV hoặc thư mục raw.
+        duong_dan: Đường dẫn bảng CSV đã ghép hoặc thư mục raw.
+
     Tra ve:
-        Bảng dữ liệu đầu vào cho bước làm sạch.
+        DataFrame đầu vào cho bước làm sạch, có cột gia_dong_cua_dieu_chinh.
+
     Ngoai le:
-        DuLieuError: Khi cấu hình hoặc dữ liệu nguồn không hợp lệ.
+        DuLieuError: Không đọc được cấu hình hoặc tệp nguồn, cấu hình sai,
+        thiếu cột hoặc dữ liệu nguồn hay lịch sử niêm yết không hợp lệ.
     """
     return tao_bo_nap(CauHinh()).nap(Path(duong_dan))
