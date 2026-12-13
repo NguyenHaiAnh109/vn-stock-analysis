@@ -45,7 +45,18 @@ def _luu_hinh(fig: Figure, duong_dan: str | Path, dpi: int) -> Path:
 
 
 def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
-    """Hình 1: So sánh trung vị lợi suất và biến động năm theo ngành-sàn (từ bảng B1)."""
+    """Vẽ Hình 1 để so sánh lợi suất và độ biến động năm theo ngành và sàn.
+
+    Tham so:
+        b1: Bảng theo ngành, sàn và năm, có trung vị hai chỉ tiêu tính bằng phần trăm.
+        duong_dan: Đường dẫn tệp ảnh cần ghi.
+        dpi: Độ phân giải của ảnh, tính bằng điểm trên inch.
+    Tra ve:
+        Đường dẫn ảnh gồm hai khung, mỗi khung lấy trung vị qua các năm có số liệu.
+    Ngoai le:
+        DuLieuError: Bảng rỗng, thiếu cột bắt buộc hoặc thiếu dữ liệu ngành hợp lệ.
+        OSError: Không thể tạo thư mục hoặc ghi tệp ảnh.
+    """
     kiem_tra_cot(b1, COT_B1)
     if b1.empty:
         raise DuLieuError("Bảng B1 rỗng, không thể vẽ Hình 1")
@@ -138,7 +149,18 @@ def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 2
 
 
 def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
-    """Hình 2: So sánh thước đo phân hóa giữa sàn và giữa ngành qua các năm (từ bảng B2)."""
+    """Vẽ Hình 2 để so sánh hai thước đo phân hóa biến động qua các năm.
+
+    Tham so:
+        b2: Bảng theo năm, có số ngành chung và hai mức chênh lệch theo điểm phần trăm.
+        duong_dan: Đường dẫn tệp ảnh cần ghi.
+        dpi: Độ phân giải của ảnh, tính bằng điểm trên inch.
+    Tra ve:
+        Đường dẫn ảnh so sánh phân hóa giữa sàn và giữa ngành, có đánh dấu dữ liệu thiếu.
+    Ngoai le:
+        DuLieuError: Bảng rỗng hoặc thiếu cột bắt buộc.
+        OSError: Không thể tạo thư mục hoặc ghi tệp ảnh.
+    """
     kiem_tra_cot(b2, COT_B2)
     if b2.empty:
         raise DuLieuError("Bảng B2 rỗng, không thể vẽ Hình 2")
@@ -197,7 +219,19 @@ def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 20
 
 
 def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
-    """Hình 3: Xếp hạng tỷ lệ đóng góp phương sai theo ngành (từ bảng B3)."""
+    """Vẽ Hình 3 để xếp hạng đóng góp phương sai của các ngành.
+
+    Tham so:
+        b3: Bảng có tên ngành, tỷ trọng bình quân và tỷ lệ đóng góp tính bằng phần trăm.
+        duong_dan: Đường dẫn tệp ảnh cần ghi.
+        dpi: Độ phân giải của ảnh, tính bằng điểm trên inch.
+    Tra ve:
+        Đường dẫn ảnh xếp hạng, có hiển thị đóng góp âm nếu có. Khi mọi đóng góp
+        đều thiếu hoặc không hữu hạn, ảnh hiển thị thông báo thay cho các thanh.
+    Ngoai le:
+        DuLieuError: Bảng rỗng hoặc thiếu cột bắt buộc.
+        OSError: Không thể tạo thư mục hoặc ghi tệp ảnh.
+    """
     kiem_tra_cot(b3, COT_B3)
     if b3.empty:
         raise DuLieuError("Bảng B3 rỗng, không thể vẽ Hình 3")
@@ -283,7 +317,22 @@ def ve_tat_ca_bieu_do(
     *,
     dpi: int = 200,
 ) -> dict[str, Path]:
-    """Vẽ từ B1-B3 đã có và chỉ đưa các PNG vào thư mục đích khi cả ba đã vẽ xong."""
+    """Vẽ từ ba bảng đã tổng hợp và đưa ảnh vào thư mục đích sau khi vẽ đủ ba hình.
+
+    Tham so:
+        b1: Bảng lợi suất và độ biến động theo ngành, sàn và năm.
+        b2: Bảng so sánh hai thước đo phân hóa độ biến động theo năm.
+        b3: Bảng tỷ lệ đóng góp phương sai và tỷ trọng bình quân theo ngành.
+        thu_muc_ra: Thư mục chứa ảnh PNG. Nếu là None, dùng thư mục con bieu_do
+            trong đường dẫn results của cấu hình.
+        dpi: Độ phân giải của mỗi ảnh, tính bằng điểm trên inch.
+    Tra ve:
+        Từ điển ánh xạ các khóa hinh_1, hinh_2 và hinh_3 tới đường dẫn ảnh PNG.
+    Ngoai le:
+        DuLieuError: Bảng rỗng, thiếu cột bắt buộc, B1 thiếu dữ liệu ngành hợp lệ
+            hoặc cấu hình thư mục mặc định không hợp lệ.
+        OSError: Không thể tạo thư mục, ghi ảnh hoặc chuyển ảnh tới thư mục đích.
+    """
     if thu_muc_ra is None:
         dich = CauHinh().duong_dan("results") / "bieu_do"
     else:
@@ -303,13 +352,21 @@ def ve_tat_ca_bieu_do(
 
 
 class BoBieuDo:
-    """Tính ba bảng từ dữ liệu sạch để vẽ các hình tương ứng."""
+    """Tính ba bảng từ dữ liệu giá sạch và xuất các biểu đồ tương ứng.
+
+    Dùng cấu hình đồ án để xác định ngưỡng phân tích và ngưỡng tính rủi ro.
+    Phương thức ve trả về các đường dẫn ảnh theo thứ tự Hình 1 đến Hình 3.
+    """
 
     def __init__(self, cau_hinh: CauHinh) -> None:
         """Nhận cấu hình dùng cho cả phép phân tích và phép tính rủi ro.
 
         Tham so:
             cau_hinh: Cấu hình phân tích của đồ án.
+        Tra ve:
+            None.
+        Ngoai le:
+            Không có ngoại lệ riêng trong bước lưu cấu hình.
         """
         self._cau_hinh = cau_hinh
 
@@ -323,6 +380,7 @@ class BoBieuDo:
             Đường dẫn PNG theo thứ tự Hình 1 đến Hình 3.
         Ngoai le:
             DuLieuError: Dữ liệu thiếu, sai lược đồ hoặc chưa đủ mẫu.
+            OSError: Không thể tạo thư mục hoặc ghi tệp ảnh.
         """
         phan_tich = BoPhanTich(self._cau_hinh)
         b1 = phan_tich.tong_hop(df, KHOA_NGANH_SAN_NAM)
@@ -340,6 +398,8 @@ def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
     Tra ve:
         Đường dẫn PNG theo thứ tự Hình 1 đến Hình 3.
     Ngoai le:
-        DuLieuError: Dữ liệu thiếu, sai lược đồ hoặc chưa đủ mẫu.
+        DuLieuError: Cấu hình mặc định không hợp lệ hoặc dữ liệu thiếu, sai lược đồ
+            hay chưa đủ mẫu.
+        OSError: Không thể tạo thư mục hoặc ghi tệp ảnh.
     """
     return BoBieuDo(CauHinh()).ve(df, thu_muc_ra)
