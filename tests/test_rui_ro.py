@@ -30,7 +30,7 @@ def tao_bang_gia(ma: str, nganh: str | None, loi_suat: list[float], phien_dau: i
         "nganh": nganh,
         "phien": phien,
         "ngay": pd.Timestamp("2024-01-02") + pd.to_timedelta(phien, unit="D"),
-        "gia_dong_cua": gia,
+        "gia_dong_cua_dieu_chinh": gia,
     })
 
 
@@ -216,8 +216,8 @@ def test_tinh_bao_loi_thieu_cot(bang_hai_nganh: pd.DataFrame) -> None:
 
 
 def test_tinh_bao_loi_khi_toan_bo_gia_bi_thieu(bang_hai_nganh: pd.DataFrame) -> None:
-    with pytest.raises(DuLieuError, match="gia_dong_cua toàn giá trị thiếu"):
-        tao_bo().tinh(bang_hai_nganh.assign(gia_dong_cua=np.nan))
+    with pytest.raises(DuLieuError, match="gia_dong_cua_dieu_chinh toàn giá trị thiếu"):
+        tao_bo().tinh(bang_hai_nganh.assign(gia_dong_cua_dieu_chinh=np.nan))
 
 
 def test_tinh_bao_loi_khoa_ma_ngay_trung(bang_hai_nganh: pd.DataFrame) -> None:

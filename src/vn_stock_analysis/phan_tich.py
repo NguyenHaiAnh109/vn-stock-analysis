@@ -13,7 +13,7 @@ from .lop_co_so import DuLieuError, kiem_tra_cot
 
 KHOA_MA_NAM = ["ma", "nam"]
 KHOA_NGANH_SAN_NAM = ["nganh", "san", "nam"]
-GIA = "gia_dong_cua"
+GIA = "gia_dong_cua_dieu_chinh"
 
 
 class BoPhanTich:
@@ -134,7 +134,7 @@ class BoPhanTich:
         gia = pd.to_numeric(bang[GIA], errors="coerce")
         bang[GIA] = gia.where(np.isfinite(gia) & gia.gt(0))
         if bang[GIA].isna().all():
-            raise DuLieuError("Cột gia_dong_cua toàn giá trị thiếu hoặc không hợp lệ")
+            raise DuLieuError("Cột gia_dong_cua_dieu_chinh toàn giá trị thiếu hoặc không hợp lệ")
 
         bang["san"] = bang["san"].where(bang["san"].isin(self._cac_san))
         bang["san_da_xac_minh"] = False
@@ -354,7 +354,7 @@ class BoRuiRo:
         chia cho phương sai danh mục. Mọi ngành dùng chung một tập phiên.
  
         Tham so:
-            df: Bảng giá theo phiên đã làm sạch (cần ma, ngay, nganh, gia_dong_cua;
+            df: Bảng giá theo phiên đã làm sạch (cần ma, ngay, nganh, gia_dong_cua_dieu_chinh;
                 cột phien, nếu có, là số thứ tự phiên chung).
         Tra ve:
             Một dòng mỗi ngành, đơn vị phần trăm, xếp giảm dần theo đóng góp. Đóng góp
@@ -439,7 +439,7 @@ class BoRuiRo:
         gia = pd.to_numeric(bang[GIA], errors="coerce")
         bang[GIA] = gia.where(np.isfinite(gia) & gia.gt(0))
         if bang[GIA].isna().all():
-            raise DuLieuError("Cột gia_dong_cua toàn giá trị thiếu hoặc không hợp lệ")
+            raise DuLieuError("Cột gia_dong_cua_dieu_chinh toàn giá trị thiếu hoặc không hợp lệ")
         return bang.sort_values(["ma", "phien"])
  
     @staticmethod

@@ -13,7 +13,7 @@ def test_chuan_hoa_du_lieu():
         "ngay": ["2024-01-02"],
         "san": ["hsx"],
         "nganh": [" technology "],
-        "gia_dong_cua": ["100.5"],
+        "gia_dong_cua_dieu_chinh": ["100.5"],
     })
     ban_goc = du_lieu.copy()
 
@@ -25,7 +25,7 @@ def test_chuan_hoa_du_lieu():
     assert dong["ngay"] == pd.Timestamp("2024-01-02")
     assert dong["san"] == "HOSE"
     assert dong["nganh"] == "TECHNOLOGY"
-    assert dong["gia_dong_cua"] == 100.5
+    assert dong["gia_dong_cua_dieu_chinh"] == 100.5
     assert dong["nam"] == 2024
     pd.testing.assert_frame_equal(du_lieu, ban_goc)
 
@@ -40,13 +40,13 @@ def test_bo_dong_khong_hop_le():
         ],
         "san": "HOSE",
         "nganh": "TECHNOLOGY",
-        "gia_dong_cua": [100, 0, -10, "abc", 105, 110],
+        "gia_dong_cua_dieu_chinh": [100, 0, -10, "abc", 105, 110],
     })
 
     ket_qua = lam_sach(du_lieu)
 
     assert ket_qua["ngay"].tolist() == [pd.Timestamp("2024-01-02")]
-    assert ket_qua["gia_dong_cua"].tolist() == [100]
+    assert ket_qua["gia_dong_cua_dieu_chinh"].tolist() == [100]
 
 
 def test_bo_trung_khi_cung_gia():
@@ -55,12 +55,12 @@ def test_bo_trung_khi_cung_gia():
         "ngay": ["2024-01-02", "2024-01-02"],
         "san": ["HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
-        "gia_dong_cua": [100, 100],
+        "gia_dong_cua_dieu_chinh": [100, 100],
     })
 
     ket_qua = lam_sach(du_lieu)
 
-    assert ket_qua["gia_dong_cua"].tolist() == [100]
+    assert ket_qua["gia_dong_cua_dieu_chinh"].tolist() == [100]
     assert thong_ke_lam_sach(du_lieu, ket_qua)["ban_ghi_trung"] == 1
 
 
@@ -70,7 +70,7 @@ def test_bao_loi_khi_trung_khoa_khac_gia():
         "ngay": ["2024-01-02", "2024-01-02"],
         "san": ["HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
-        "gia_dong_cua": [100, 110],
+        "gia_dong_cua_dieu_chinh": [100, 110],
     })
 
     with pytest.raises(DuLieuError, match="nhiều giá đóng cửa khác nhau"):
@@ -83,7 +83,7 @@ def test_giu_khoang_trong_giua_cac_phien():
         "ngay": ["2024-01-02", "2024-01-03", "2024-01-04"],
         "san": ["HOSE", "HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY", "TECHNOLOGY"],
-        "gia_dong_cua": [100, 0, 110],
+        "gia_dong_cua_dieu_chinh": [100, 0, 110],
         "phien": [10, 11, 12],
     })
 
@@ -91,7 +91,7 @@ def test_giu_khoang_trong_giua_cac_phien():
 
     # Phiên 11 bị bỏ vì giá bằng 0. Hai phiên còn lại giữ số thứ tự cũ.
     assert ket_qua["phien"].tolist() == [10, 12]
-    assert ket_qua["gia_dong_cua"].tolist() == [100, 110]
+    assert ket_qua["gia_dong_cua_dieu_chinh"].tolist() == [100, 110]
 
 
 def test_thong_ke_lam_sach():
@@ -100,7 +100,7 @@ def test_thong_ke_lam_sach():
         "ngay": ["2024-01-02", "2024-01-02", "2024-01-03", "2024-01-04"],
         "san": ["HOSE", "HOSE", "HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY", None, "TECHNOLOGY"],
-        "gia_dong_cua": [100, 100, 105, "abc"],
+        "gia_dong_cua_dieu_chinh": [100, 100, 105, "abc"],
     })
 
     ket_qua = lam_sach(du_lieu)
