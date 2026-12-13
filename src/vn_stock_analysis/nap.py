@@ -118,9 +118,11 @@ class NguonHoSo(NguonDuLieu):
         if ho_so["ma"].duplicated().any():
             raise DuLieuError(f"Tệp {tep.name}: Có mã hồ sơ trùng")
 
-        bang_tra_nganh = self._doc_nganh(thu_muc / self._tep_nganh)
-        ho_so["nganh"] = ho_so["ma"].map(bang_tra_nganh)
-        return ho_so
+        bang_tra_nganh = pd.DataFrame.from_records(
+            list(self._doc_nganh(thu_muc / self._tep_nganh).items()),
+            columns=["ma", "nganh"],
+        )
+        return ho_so.merge(bang_tra_nganh, on="ma", how="outer", validate="one_to_one")
 
     def _doc_nganh(self, tep: Path) -> dict[str, str]:
         nganh: dict[str, str] = {}
