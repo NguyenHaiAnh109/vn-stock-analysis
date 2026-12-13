@@ -21,7 +21,7 @@ def tao_bang_gia(ma: str, san: str, nganh: str, gia: list[float]) -> pd.DataFram
         "nganh": nganh,
         "ngay": pd.bdate_range("2024-01-02", periods=len(gia)),
         "phien": range(len(gia)),
-        "gia_dong_cua": gia,
+        "gia_dong_cua_dieu_chinh": gia,
         "nguon_san": "lich_su_niem_yet",
     })
 
@@ -66,8 +66,8 @@ def test_theo_ma_nam_dem_du_120_loi_suat_doc_lap_voi_moc_gia(
 ) -> None:
     bang_du = tao_bang_gia("DU", "HOSE", "X", [100] * 8 + [110] * 117)
     bang_thieu = bang_du.assign(ma="THIEU")
-    bang_du.loc[:3, "gia_dong_cua"] = np.nan
-    bang_thieu.loc[:4, "gia_dong_cua"] = np.nan
+    bang_du.loc[:3, "gia_dong_cua_dieu_chinh"] = np.nan
+    bang_thieu.loc[:4, "gia_dong_cua_dieu_chinh"] = np.nan
 
     ket_qua = bo_phan_tich.theo_ma_nam(pd.concat([bang_du, bang_thieu])).set_index("ma")
 
@@ -234,5 +234,5 @@ def test_tong_hop_bao_loi_thieu_cot(bang_hai_san: pd.DataFrame) -> None:
 def test_tra_loi_cau_hoi_bao_loi_khi_toan_bo_gia_bi_thieu(
     bang_hai_san: pd.DataFrame,
 ) -> None:
-    with pytest.raises(DuLieuError, match="gia_dong_cua toàn giá trị thiếu"):
-        tra_loi_cau_hoi(bang_hai_san.assign(gia_dong_cua=np.nan))
+    with pytest.raises(DuLieuError, match="gia_dong_cua_dieu_chinh toàn giá trị thiếu"):
+        tra_loi_cau_hoi(bang_hai_san.assign(gia_dong_cua_dieu_chinh=np.nan))

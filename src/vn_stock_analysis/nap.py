@@ -56,7 +56,7 @@ class NguonGia(NguonDuLieu):
         Tham so:
             thu_muc: Thư mục JSON giá, mỗi mã tương ứng một tệp.
         Tra ve:
-            Bảng gồm ma, ngay và gia_dong_cua.
+            Bảng gồm ma, ngay và gia_dong_cua_dieu_chinh.
         Ngoai le:
             DuLieuError: Danh sách mã rỗng, thiếu tệp hoặc dữ liệu giá sai cấu trúc.
         """
@@ -76,7 +76,7 @@ class NguonGia(NguonDuLieu):
         gia_dong_cua = phan_hoi["data"].get("c")
         if not isinstance(gia_dong_cua, list) or len(gia_dong_cua) != len(ngay):
             raise DuLieuError(f"Tệp {tep.name}: Số giá đóng cửa c không khớp số thời điểm t")
-        return pd.DataFrame({"ma": ma, "ngay": ngay, "gia_dong_cua": gia_dong_cua})
+        return pd.DataFrame({"ma": ma, "ngay": ngay, "gia_dong_cua_dieu_chinh": gia_dong_cua})
 
 
 class NguonHoSo(NguonDuLieu):
@@ -118,9 +118,11 @@ class NguonHoSo(NguonDuLieu):
         if ho_so["ma"].duplicated().any():
             raise DuLieuError(f"Tệp {tep.name}: Có mã hồ sơ trùng")
 
-        bang_tra_nganh = self._doc_nganh(thu_muc / self._tep_nganh)
-        ho_so["nganh"] = ho_so["ma"].map(bang_tra_nganh)
-        return ho_so
+        bang_tra_nganh = pd.DataFrame.from_records(
+            list(self._doc_nganh(thu_muc / self._tep_nganh).items()),
+            columns=["ma", "nganh"],
+        )
+        return ho_so.merge(bang_tra_nganh, on="ma", how="outer", validate="one_to_one")
 
     def _doc_nganh(self, tep: Path) -> dict[str, str]:
         nganh: dict[str, str] = {}
