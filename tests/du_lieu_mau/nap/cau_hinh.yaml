@@ -18,5 +18,5 @@ paths:
 
 analysis:
   industry_level: 1
-  price_columns: [ma, ngay, san, nganh, gia_dong_cua]
+  price_columns: [ma, ngay, san, nganh, gia_dong_cua_dieu_chinh]
   category_aliases: {}

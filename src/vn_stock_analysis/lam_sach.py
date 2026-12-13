@@ -6,7 +6,7 @@ import pandas as pd
 from .cau_hinh import CauHinh
 from .lop_co_so import DuLieuError, kiem_tra_cot
 
-COT_BAT_BUOC = ("ma", "ngay", "san", "nganh", "gia_dong_cua")
+COT_BAT_BUOC = ("ma", "ngay", "san", "nganh", "gia_dong_cua_dieu_chinh")
 KHOA_PHIEN = ["ma", "ngay"]
 
 
@@ -44,14 +44,14 @@ class BoLamSach:
         )
         danh_muc_chuan_hoa = self._chuan_hoa_danh_muc(bang)
         kieu_sai = self._doi_kieu_gia_va_ngay(bang)
-        if bang["gia_dong_cua"].isna().all():
-            raise DuLieuError("Cột gia_dong_cua toàn giá trị thiếu hoặc sai kiểu")
+        if bang["gia_dong_cua_dieu_chinh"].isna().all():
+            raise DuLieuError("Cột gia_dong_cua_dieu_chinh toàn giá trị thiếu hoặc sai kiểu")
 
         # Giữ thứ tự phiên của dữ liệu nguồn để không biến khoảng trống thành phiên liền kề.
         if "phien" not in bang:
             bang["phien"] = pd.factorize(bang["ngay"], sort=True)[0]
 
-        gia_hop_le = bang["gia_dong_cua"].gt(0) & np.isfinite(bang["gia_dong_cua"])
+        gia_hop_le = bang["gia_dong_cua_dieu_chinh"].gt(0) & np.isfinite(bang["gia_dong_cua_dieu_chinh"])
         trong_ky = bang["ngay"].between(
             pd.Timestamp(self._cau_hinh.tu_ngay), pd.Timestamp(self._cau_hinh.den_ngay)
         )
@@ -84,20 +84,20 @@ class BoLamSach:
 
     @staticmethod
     def _doi_kieu_gia_va_ngay(bang: pd.DataFrame) -> int:
-        gia = bang["gia_dong_cua"].replace(r"^\s*$", pd.NA, regex=True)
+        gia = bang["gia_dong_cua_dieu_chinh"].replace(r"^\s*$", pd.NA, regex=True)
         ngay = bang["ngay"].replace(r"^\s*$", pd.NA, regex=True)
         gia_so = pd.to_numeric(gia, errors="coerce")
         ngay_utc = pd.to_datetime(ngay, errors="coerce", format="mixed", utc=True)
         sai_gia = gia.notna() & gia_so.isna()
         sai_ngay = ngay.notna() & ngay_utc.isna()
-        bang["gia_dong_cua"] = gia_so
+        bang["gia_dong_cua_dieu_chinh"] = gia_so
         bang["ngay"] = ngay_utc.dt.tz_convert(None).dt.normalize()
         return int(sai_gia.sum() + sai_ngay.sum())
 
     @staticmethod
     def _dem_trung_va_kiem_tra_gia(bang: pd.DataFrame) -> int:
         trung = bang.duplicated(subset=KHOA_PHIEN, keep=False)
-        gia_khac_nhau = bang.loc[trung].groupby(KHOA_PHIEN)["gia_dong_cua"].nunique()
+        gia_khac_nhau = bang.loc[trung].groupby(KHOA_PHIEN)["gia_dong_cua_dieu_chinh"].nunique()
         if gia_khac_nhau.gt(1).any():
             raise DuLieuError("Khóa ma-ngay trùng với nhiều giá đóng cửa khác nhau")
         return int(bang.duplicated(subset=KHOA_PHIEN).sum())

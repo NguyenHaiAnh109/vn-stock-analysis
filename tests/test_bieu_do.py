@@ -88,7 +88,7 @@ def bang_gia_tong_hop() -> pd.DataFrame:
                 gia = 100 * np.cumprod(1 + rng.normal(0, 0.02, len(ngay)))
                 cac_bang.append(pd.DataFrame({
                     "ma": f"{san}_{nganh}_{i}", "ngay": ngay, "phien": range(len(ngay)),
-                    "san": san, "nganh": nganh, "gia_dong_cua": gia,
+                    "san": san, "nganh": nganh, "gia_dong_cua_dieu_chinh": gia,
                     "nguon_san": "lich_su_niem_yet",
                 }))
     return pd.concat(cac_bang, ignore_index=True)
@@ -142,8 +142,8 @@ def test_ve_bieu_do_bao_loi_thieu_cot_nganh(tmp_path, bang_gia_tong_hop: pd.Data
 def test_ve_bieu_do_bao_loi_khi_cot_gia_toan_gia_tri_thieu(
     tmp_path, bang_gia_tong_hop: pd.DataFrame,
 ) -> None:
-    with pytest.raises(DuLieuError, match="gia_dong_cua toàn giá trị thiếu"):
-        ve_bieu_do(bang_gia_tong_hop.assign(gia_dong_cua=np.nan), tmp_path / "hinh")
+    with pytest.raises(DuLieuError, match="gia_dong_cua_dieu_chinh toàn giá trị thiếu"):
+        ve_bieu_do(bang_gia_tong_hop.assign(gia_dong_cua_dieu_chinh=np.nan), tmp_path / "hinh")
 
 
 @pytest.fixture

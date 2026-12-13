@@ -194,7 +194,7 @@ analysis:
   figure_minimum_years: 3
   annual_endpoint_window: 5
   seed: 20262
-  price_columns: [ma, ngay, san, nganh, gia_dong_cua]
+  price_columns: [ma, ngay, san, nganh, gia_dong_cua_dieu_chinh]
   category_aliases:
     san:
       HSX: HOSE

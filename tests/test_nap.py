@@ -28,7 +28,7 @@ def test_nap_du_lieu_doc_csv_hop_le(thu_muc_mau: Path) -> None:
     assert bang["ngay"].tolist() == ["2020-12-01", "2020-12-09"]
     assert bang["san"].tolist() == ["HNX", "HOSE"]
     assert bang["nganh"].tolist() == ["FINANCIALS", "FINANCIALS"]
-    assert bang["gia_dong_cua"].tolist() == [20.5, 21.0]
+    assert bang["gia_dong_cua_dieu_chinh"].tolist() == [20.5, 21.0]
 
 
 def test_nap_du_lieu_bao_loi_khi_csv_thieu_cot_san(thu_muc_mau: Path) -> None:
@@ -41,7 +41,7 @@ def test_nap_du_lieu_ghep_du_lieu_raw(thu_muc_mau: Path) -> None:
 
     assert bang["ma"].tolist() == ["ACB", "ACB"]
     assert bang["ngay"].tolist() == [pd.Timestamp("2020-12-01"), pd.Timestamp("2020-12-09")]
-    assert bang["gia_dong_cua"].tolist() == [20.5, 21.0]
+    assert bang["gia_dong_cua_dieu_chinh"].tolist() == [20.5, 21.0]
     assert bang["nganh"].tolist() == ["FINANCIALS", "FINANCIALS"]
 
     # Lịch sử niêm yết cho biết ACB giao dịch ở sàn nào vào từng ngày.
@@ -109,7 +109,7 @@ def test_nap_du_lieu_giu_nganh_khi_thieu_ho_so(
     ]
     if co_gia:
         dong_gia_mong_doi.append((ma, pd.Timestamp("2020-12-09"), 57.25))
-    cot_gia = ["ma", "ngay", "gia_dong_cua"]
+    cot_gia = ["ma", "ngay", "gia_dong_cua_dieu_chinh"]
     assert list(bang[cot_gia].sort_values(["ma", "ngay"]).itertuples(index=False, name=None)) == (
         dong_gia_mong_doi
     )
