@@ -303,13 +303,19 @@ COT_DONG_GOP = [
  
  
 class BoRuiRo:
-    """Tách phương sai lợi suất của danh mục mẫu thành đóng góp của từng ngành (nhiệm vụ 3)."""
+    """Tính phần đóng góp phương sai của từng ngành trong danh mục mẫu.
+
+    Các mã có lợi suất hợp lệ nhận trọng số bằng nhau trong mỗi phiên.
+    Bảng B3 lưu tỷ trọng bình quân, tỷ lệ đóng góp và thứ hạng của từng ngành.
+    """
  
     def __init__(self, cau_hinh: CauHinh) -> None:
         """Đọc các ngưỡng của khâu rủi ro từ mục analysis.
  
         Tham so:
             cau_hinh: Cấu hình của đồ án.
+        Tra ve:
+            None.
         Ngoai le:
             DuLieuError: Khi ngưỡng thiếu, sai kiểu hoặc không đạt giá trị tối thiểu.
         """
@@ -331,7 +337,17 @@ class BoRuiRo:
         return float(gia_tri)
  
     def tinh_theo_san_xac_minh(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Tính B3 từ các cặp phiên HOSE/HNX đã xác minh theo lịch sử niêm yết."""
+        """Tính B3 từ các cặp phiên HOSE/HNX đã xác minh theo lịch sử niêm yết.
+
+        Tham so:
+            df: Bảng giá sạch theo phiên có mã, ngày, ngành, giá đóng cửa điều chỉnh,
+                sàn và nguồn sàn. Nếu thiếu cột phien, dùng lịch chung trước khi lọc sàn.
+        Tra ve:
+            Bảng B3 có một dòng mỗi ngành, kèm tỷ trọng bình quân và tỷ lệ đóng góp (%).
+        Ngoai le:
+            DuLieuError: Thiếu cột, dữ liệu giá không hợp lệ, không có phiên HOSE/HNX
+                đã xác minh hoặc số phiên đủ mẫu thấp hơn ngưỡng trong cấu hình.
+        """
         kiem_tra_cot(df, COT_RUI_RO | {"san", "nguon_san"})
         san = df["san"].astype("string").str.strip().str.upper()
         hop_le = san.isin(["HOSE", "HNX"]) & df["nguon_san"].eq("lich_su_niem_yet").fillna(False)
@@ -358,11 +374,12 @@ class BoRuiRo:
                 cột phien, nếu có, là số thứ tự phiên chung).
         Tra ve:
             Một dòng mỗi ngành, đơn vị phần trăm, xếp giảm dần theo đóng góp. Đóng góp
-            âm được giữ nguyên; phương sai bằng 0 cho đóng góp thiếu và trạng thái
-            phuong_sai_bang_0. Số phiên và phương sai nằm trong attrs.
+            âm được giữ nguyên. Khi phương sai không vượt ngưỡng cấu hình, tỷ lệ đóng
+            góp để trống và trạng thái là phuong_sai_bang_0. Số phiên và phương sai
+            nằm trong attrs.
         Ngoai le:
-            DuLieuError: Bảng rỗng, thiếu cột, khóa không hợp lệ, toàn bộ giá sai hoặc
-                không đủ phiên có đủ số mã tối thiểu.
+            DuLieuError: Bảng rỗng, thiếu cột, khóa hoặc số phiên không hợp lệ, toàn bộ
+                giá sai, dữ liệu chưa đủ mẫu hoặc tổng đóng góp lệch khỏi 100%.
         """
         bang = self._chuan_bi(df)
         loi_suat = self._ma_tran_loi_suat(bang)
@@ -464,20 +481,26 @@ class BoRuiRo:
             bang: Kết quả của tinh.
             dung_sai_pct: Sai số tuyệt đối cho phép, tính bằng điểm phần trăm.
         Tra ve:
-            True nếu tổng đóng góp cách 100 không quá dung_sai_pct; False nếu không,
-            kể cả khi đóng góp thiếu.
+            True nếu tổng đóng góp cách 100 không quá dung_sai_pct. Trả về False
+            khi tổng vượt dung sai hoặc có đóng góp thiếu.
+        Ngoai le:
+            KeyError: Bảng thiếu cột dong_gop_pct.
         """
         tong = bang["dong_gop_pct"].sum(skipna=False)
         return bool(np.isfinite(tong) and abs(tong - 100.0) <= dung_sai_pct)
  
     @staticmethod
     def ket_luan(bang: pd.DataFrame) -> str:
-        """Viết câu kết luận: ngành đứng đầu, tỷ lệ đóng góp và tỷ trọng bình quân.
+        """Viết kết luận về ngành đóng góp phương sai cao nhất.
  
         Tham so:
             bang: Kết quả của tinh.
         Tra ve:
-            Câu kết luận; nêu thêm các ngành có đóng góp âm nếu có.
+            Câu kết luận nêu ngành đứng đầu, tỷ lệ đóng góp, tỷ trọng bình quân và
+            các ngành đóng góp âm nếu có. Nếu mọi tỷ lệ đều thiếu, trả về thông báo
+            phương sai danh mục bằng 0.
+        Ngoai le:
+            KeyError: Bảng thiếu cột cần dùng để viết kết luận.
         """
         if bang["dong_gop_pct"].isna().all():
             return (
@@ -502,7 +525,10 @@ class BoRuiRo:
         Tham so:
             bang: Kết quả của tinh.
         Tra ve:
-            Từ điển số liệu; không có khóa về ngành đứng đầu khi phương sai bằng 0.
+            Từ điển chứa số phiên, số mã, tổng đóng góp và số ngành đóng góp âm.
+            Các số liệu về ngành đứng đầu có mặt khi bảng có tỷ lệ đóng góp hợp lệ.
+        Ngoai le:
+            KeyError: Bảng thiếu cột hoặc thuộc tính cần để lập tóm tắt.
         """
         ket_qua: dict[str, object] = {
             "so_phien_danh_muc": int(bang.attrs["so_phien"]),

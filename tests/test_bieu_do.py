@@ -97,6 +97,7 @@ def bang_gia_tong_hop() -> pd.DataFrame:
 def test_ve_bieu_do_ghi_ba_png_dung_thu_muc_va_dung_dpi(
     tmp_path, bang_gia_tong_hop: pd.DataFrame,
 ) -> None:
+    """Kiểm tra ba PNG được ghi đúng thư mục ở 200 dpi và bảng đầu vào giữ nguyên."""
     truoc = bang_gia_tong_hop.copy(deep=True)
     ra = tmp_path / "hinh"
 
@@ -116,6 +117,7 @@ def test_ve_bieu_do_ghi_ba_png_dung_thu_muc_va_dung_dpi(
 def test_ve_bieu_do_chay_lai_cho_cung_ten_tep_va_kich_thuoc(
     tmp_path, bang_gia_tong_hop: pd.DataFrame,
 ) -> None:
+    """Kiểm tra tên tệp và kích thước ảnh nhất quán giữa hai lần vẽ."""
     lan_mot = ve_bieu_do(bang_gia_tong_hop, tmp_path / "a")
     lan_hai = ve_bieu_do(bang_gia_tong_hop, tmp_path / "b")
 
@@ -126,6 +128,7 @@ def test_ve_bieu_do_chay_lai_cho_cung_ten_tep_va_kich_thuoc(
 def test_ve_bieu_do_bao_loi_bang_rong_va_khong_tao_thu_muc(
     tmp_path, bang_gia_tong_hop: pd.DataFrame,
 ) -> None:
+    """Kiểm tra bảng giá rỗng gây lỗi trước khi tạo thư mục ảnh."""
     ra = tmp_path / "hinh"
 
     with pytest.raises(DuLieuError, match="Bảng giá rỗng"):
@@ -135,6 +138,7 @@ def test_ve_bieu_do_bao_loi_bang_rong_va_khong_tao_thu_muc(
 
 
 def test_ve_bieu_do_bao_loi_thieu_cot_nganh(tmp_path, bang_gia_tong_hop: pd.DataFrame) -> None:
+    """Kiểm tra lỗi DuLieuError khi bảng giá thiếu cột ngành."""
     with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: nganh"):
         ve_bieu_do(bang_gia_tong_hop.drop(columns="nganh"), tmp_path / "hinh")
 
@@ -142,6 +146,7 @@ def test_ve_bieu_do_bao_loi_thieu_cot_nganh(tmp_path, bang_gia_tong_hop: pd.Data
 def test_ve_bieu_do_bao_loi_khi_cot_gia_toan_gia_tri_thieu(
     tmp_path, bang_gia_tong_hop: pd.DataFrame,
 ) -> None:
+    """Kiểm tra lỗi DuLieuError khi cột giá điều chỉnh chỉ chứa giá trị thiếu."""
     with pytest.raises(DuLieuError, match="gia_dong_cua_dieu_chinh toàn giá trị thiếu"):
         ve_bieu_do(bang_gia_tong_hop.assign(gia_dong_cua_dieu_chinh=np.nan), tmp_path / "hinh")
 
@@ -161,6 +166,7 @@ def hinh_da_ve(monkeypatch) -> list[Figure]:
 def test_hinh_1_hai_khung_co_don_vi_chu_giai_va_trung_vi(
     tmp_path, bang_nganh_san, hinh_da_ve,
 ) -> None:
+    """Kiểm tra hai khung Hình 1 có đơn vị, chú giải sàn và giá trị trung vị qua các năm."""
     ve_hinh_1_nganh_san(bang_nganh_san, tmp_path / "h1.png")
     trai, phai = hinh_da_ve[0].axes
 
@@ -172,6 +178,7 @@ def test_hinh_1_hai_khung_co_don_vi_chu_giai_va_trung_vi(
 def test_hinh_2_phan_biet_thieu_du_lieu_voi_gia_tri_0(
     tmp_path, bang_phan_hoa, hinh_da_ve,
 ) -> None:
+    """Kiểm tra Hình 2 ghi số ngành chung và hiển thị riêng giá trị 0 với dữ liệu thiếu."""
     bang_phan_hoa.loc[0, "giua_san_diem_pct"] = 0.0
     ve_hinh_2_phan_hoa(bang_phan_hoa, tmp_path / "h2.png")
     ax = hinh_da_ve[0].axes[0]
@@ -188,6 +195,7 @@ def test_hinh_2_phan_biet_thieu_du_lieu_voi_gia_tri_0(
 def test_hinh_3_xep_giam_dan_va_chu_giai_dong_gop_am(
     tmp_path, bang_dong_gop, hinh_da_ve, dong_gop,
 ) -> None:
+    """Kiểm tra thứ tự các ngành và chú giải của Hình 3 khi có hoặc không có đóng góp âm."""
     bang_dong_gop["dong_gop_pct"] = dong_gop
     ve_hinh_3_dong_gop_rui_ro(bang_dong_gop, tmp_path / "h3.png")
     ax = hinh_da_ve[0].axes[0]
@@ -199,6 +207,7 @@ def test_hinh_3_xep_giam_dan_va_chu_giai_dong_gop_am(
 
 
 def test_hinh_3_hien_thong_bao_khi_phuong_sai_bang_0(tmp_path, bang_dong_gop, hinh_da_ve) -> None:
+    """Kiểm tra Hình 3 hiển thị thông báo phương sai bằng 0."""
     bang = bang_dong_gop.assign(dong_gop_pct=np.nan, trang_thai="phuong_sai_bang_0")
     ve_hinh_3_dong_gop_rui_ro(bang, tmp_path / "h3.png")
     ax = hinh_da_ve[0].axes[0]
@@ -210,6 +219,7 @@ def test_hinh_3_hien_thong_bao_khi_phuong_sai_bang_0(tmp_path, bang_dong_gop, hi
 def test_ve_tat_ca_van_xuat_ba_png_khi_phuong_sai_bang_0(
     tmp_path, bang_nganh_san, bang_phan_hoa, bang_dong_gop,
 ) -> None:
+    """Kiểm tra vẫn xuất đủ ba PNG khi phương sai danh mục bằng 0."""
     b3 = bang_dong_gop.assign(dong_gop_pct=np.nan, trang_thai="phuong_sai_bang_0")
     ket_qua = ve_tat_ca_bieu_do(bang_nganh_san, bang_phan_hoa, b3, tmp_path / "hinh")
 
@@ -221,6 +231,7 @@ def test_ve_tat_ca_van_xuat_ba_png_khi_phuong_sai_bang_0(
 def test_ve_tat_ca_giu_bo_anh_cu_khi_b3_rong(
     tmp_path, bang_nganh_san, bang_phan_hoa, bang_dong_gop,
 ) -> None:
+    """Kiểm tra ảnh có sẵn giữ nguyên nếu B3 rỗng làm lần vẽ mới thất bại."""
     for ten in TEN_TEP:
         (tmp_path / ten).write_bytes(b"previous")
 
@@ -236,6 +247,7 @@ def test_ve_tat_ca_giu_bo_anh_cu_khi_b3_rong(
     (ve_hinh_3_dong_gop_rui_ro, "bang_dong_gop"),
 ])
 def test_hinh_bao_loi_bang_rong_hoac_thieu_cot(ham_ve, bo_cot, request, tmp_path) -> None:
+    """Kiểm tra từng hàm vẽ báo lỗi DuLieuError khi bảng rỗng hoặc thiếu cột bắt buộc."""
     bang = request.getfixturevalue(bo_cot)
     tep = tmp_path / "hinh.png"
 

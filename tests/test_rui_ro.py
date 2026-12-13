@@ -44,6 +44,7 @@ def bang_hai_nganh() -> pd.DataFrame:
 
 
 def test_tinh_khop_dap_so_tinh_tay_va_giu_dong_gop_am(bang_hai_nganh: pd.DataFrame) -> None:
+    """Đối chiếu tỷ lệ đóng góp và thứ hạng với đáp số tính tay, kể cả đóng góp âm."""
     # Lợi suất danh mục = ±0,015; phần ngành X = ±0,02; phần ngành Y = ∓0,005.
     # Đóng góp X = 4 * 0,02 * 0,015 / (4 * 0,015^2) = 4/3; Y = -1/3.
     ket_qua = tao_bo(so_phien=4).tinh(bang_hai_nganh).set_index("nganh")
@@ -57,6 +58,7 @@ def test_tinh_khop_dap_so_tinh_tay_va_giu_dong_gop_am(bang_hai_nganh: pd.DataFra
 
 
 def test_tinh_tong_dong_gop_bang_100_phan_tram() -> None:
+    """Kiểm tra tổng đóng góp bằng 100% và phát hiện khi tổng lệch khỏi 100%."""
     rng = np.random.default_rng(20262)
     nganh = {"A": "X", "B": "X", "C": "Y", "D": "Z", "E": "Z"}
     bang = pd.concat([
@@ -71,6 +73,7 @@ def test_tinh_tong_dong_gop_bang_100_phan_tram() -> None:
 
 
 def test_tinh_b3_chi_dung_cap_phien_hose_hnx_da_xac_minh(bang_hai_nganh) -> None:
+    """Kiểm tra B3 loại phiên chưa xác minh, mã UPCOM và khoảng trống trên lịch chung."""
     gia = bang_hai_nganh.assign(san="HOSE", nguon_san="lich_su_niem_yet")
     gia.loc[gia["ma"].eq("B"), "san"] = "HNX"
     gia.loc[gia["phien"].eq(2), "nguon_san"] = pd.NA
@@ -85,6 +88,7 @@ def test_tinh_b3_chi_dung_cap_phien_hose_hnx_da_xac_minh(bang_hai_nganh) -> None
 
 
 def test_tinh_khop_cong_thuc_doc_lap_khi_so_ma_doi_theo_phien() -> None:
+    """Đối chiếu tỷ trọng và đóng góp với phép tính độc lập khi số mã thay đổi theo phiên."""
     # Mã C chỉ có lợi suất ở phiên 3 và 4, nên danh mục có 2 mã rồi 3 mã.
     a = [0.02, -0.01, 0.03, -0.02]
     b = [-0.01, 0.02, 0.01, 0.02]
@@ -115,6 +119,7 @@ def test_tinh_khop_cong_thuc_doc_lap_khi_so_ma_doi_theo_phien() -> None:
 
 
 def test_tinh_chi_dung_phien_du_so_ma_toi_thieu_cho_moi_nganh() -> None:
+    """Kiểm tra mọi ngành dùng cùng tập phiên có đủ số mã tối thiểu."""
     bang = pd.concat([
         tao_bang_gia("A", "X", [0.02, -0.01, 0.03, -0.02]),
         tao_bang_gia("B", "Y", [-0.01, 0.02, 0.01, 0.02]),
@@ -130,6 +135,7 @@ def test_tinh_chi_dung_phien_du_so_ma_toi_thieu_cho_moi_nganh() -> None:
 
 
 def test_tinh_phuong_sai_bang_khong_khong_chia_cho_khong() -> None:
+    """Kiểm tra trạng thái và kết luận khi phương sai danh mục bằng 0."""
     bang = pd.concat([
         tao_bang_gia("A", "X", [0.02, -0.02, 0.02, -0.02]),
         tao_bang_gia("B", "Y", [-0.02, 0.02, -0.02, 0.02]),
@@ -145,6 +151,7 @@ def test_tinh_phuong_sai_bang_khong_khong_chia_cho_khong() -> None:
 
 
 def test_tinh_bo_cap_loi_suat_khong_lien_tiep() -> None:
+    """Kiểm tra phép tính lợi suất bỏ qua cặp phiên bị ngắt quãng."""
     bang = pd.concat([
         tao_bang_gia("A", "X", LOI_SUAT_A),
         tao_bang_gia("B", "Y", LOI_SUAT_B),
@@ -160,6 +167,7 @@ def test_tinh_bo_cap_loi_suat_khong_lien_tiep() -> None:
 
 
 def test_tinh_ma_thieu_nganh_vao_nhom_chua_phan_nganh() -> None:
+    """Kiểm tra mã thiếu ngành được gộp vào UNCLASSIFIED và vẫn được tính vào tổng."""
     bang = pd.concat([
         tao_bang_gia("A", "X", LOI_SUAT_A),
         tao_bang_gia("B", None, LOI_SUAT_B),
@@ -172,6 +180,7 @@ def test_tinh_ma_thieu_nganh_vao_nhom_chua_phan_nganh() -> None:
 
 
 def test_tinh_khong_sua_bang_dau_vao_va_ket_qua_lap_lai(bang_hai_nganh: pd.DataFrame) -> None:
+    """Kiểm tra hai lần tính cho cùng kết quả và giữ nguyên bảng đầu vào."""
     truoc = bang_hai_nganh.copy(deep=True)
     bo = tao_bo(so_phien=4)
 
@@ -185,6 +194,7 @@ def test_tinh_khong_sua_bang_dau_vao_va_ket_qua_lap_lai(bang_hai_nganh: pd.DataF
 def test_ket_luan_neu_nganh_dau_ty_le_ty_trong_va_dong_gop_am(
     bang_hai_nganh: pd.DataFrame,
 ) -> None:
+    """Kiểm tra câu kết luận có ngành đứng đầu, tỷ lệ, tỷ trọng và đóng góp âm."""
     ket_qua = tao_bo(so_phien=4).tinh(bang_hai_nganh)
 
     cau = BoRuiRo.ket_luan(ket_qua)
@@ -196,6 +206,7 @@ def test_ket_luan_neu_nganh_dau_ty_le_ty_trong_va_dong_gop_am(
 
 
 def test_tom_tat_co_du_khoa_de_ghi_json(bang_hai_nganh: pd.DataFrame) -> None:
+    """Kiểm tra số liệu tóm tắt dùng để ghi JSON khớp kết quả của danh mục mẫu."""
     ket_qua = BoRuiRo.tom_tat(tao_bo(so_phien=4).tinh(bang_hai_nganh))
 
     assert ket_qua["nganh_dong_gop_cao_nhat"] == "X"
@@ -206,21 +217,25 @@ def test_tom_tat_co_du_khoa_de_ghi_json(bang_hai_nganh: pd.DataFrame) -> None:
 
 
 def test_tinh_bao_loi_bang_rong(bang_hai_nganh: pd.DataFrame) -> None:
+    """Kiểm tra bảng giá rỗng gây lỗi DuLieuError."""
     with pytest.raises(DuLieuError, match="Bảng giá rỗng"):
         tao_bo().tinh(bang_hai_nganh.iloc[:0])
 
 
 def test_tinh_bao_loi_thieu_cot(bang_hai_nganh: pd.DataFrame) -> None:
+    """Kiểm tra lỗi DuLieuError khi bảng giá thiếu cột ngành."""
     with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: nganh"):
         tao_bo().tinh(bang_hai_nganh.drop(columns="nganh"))
 
 
 def test_tinh_bao_loi_khi_toan_bo_gia_bi_thieu(bang_hai_nganh: pd.DataFrame) -> None:
+    """Kiểm tra lỗi DuLieuError khi toàn bộ giá điều chỉnh bị thiếu."""
     with pytest.raises(DuLieuError, match="gia_dong_cua_dieu_chinh toàn giá trị thiếu"):
         tao_bo().tinh(bang_hai_nganh.assign(gia_dong_cua_dieu_chinh=np.nan))
 
 
 def test_tinh_bao_loi_khoa_ma_ngay_trung(bang_hai_nganh: pd.DataFrame) -> None:
+    """Kiểm tra lỗi DuLieuError khi một mã có nhiều dòng cho cùng ngày."""
     bang = pd.concat([bang_hai_nganh, bang_hai_nganh.iloc[:1]], ignore_index=True)
 
     with pytest.raises(DuLieuError, match="duy nhất"):
@@ -228,6 +243,7 @@ def test_tinh_bao_loi_khoa_ma_ngay_trung(bang_hai_nganh: pd.DataFrame) -> None:
 
 
 def test_tinh_bao_loi_khi_khong_du_phien(bang_hai_nganh: pd.DataFrame) -> None:
+    """Kiểm tra lỗi DuLieuError khi số phiên đủ mẫu thấp hơn ngưỡng cấu hình."""
     with pytest.raises(DuLieuError, match="cần tối thiểu 50 phiên"):
         tao_bo(so_phien=50).tinh(bang_hai_nganh)
 
@@ -238,5 +254,6 @@ def test_tinh_bao_loi_khi_khong_du_phien(bang_hai_nganh: pd.DataFrame) -> None:
      ("variance_tolerance", -1.0)],
 )
 def test_khoi_tao_bao_loi_khi_nguong_cau_hinh_sai(khoa: str, gia_tri: object) -> None:
+    """Kiểm tra các ngưỡng cấu hình sai kiểu hoặc ngoài phạm vi gây lỗi DuLieuError."""
     with pytest.raises(DuLieuError, match=khoa):
         tao_bo(**{khoa: gia_tri})
