@@ -1,5 +1,8 @@
 """Chuẩn hóa bảng giá và đếm các khuyết tật đã xử lý."""
 
+from decimal import Decimal, InvalidOperation
+from numbers import Real
+
 import numpy as np
 import pandas as pd
 
@@ -41,18 +44,21 @@ class BoLamSach:
         """Chuẩn hóa bảng giá và loại các dòng có mã, ngày hoặc giá không hợp lệ.
 
         Tham so:
-            df: Bảng giá gốc, giữ nguyên sau khi gọi.
+            df: Bảng giá gốc có cột phien, giữ nguyên sau khi gọi.
 
         Tra ve:
             DataFrame mới có khóa mã-ngày duy nhất và thống kê trong attrs.
+            Giữ nguyên giá trị và khoảng trống phiên, chuẩn về số nguyên.
             Bảng có thể rỗng nếu mọi dòng bị loại qua bộ lọc.
 
         Ngoai le:
             DuLieuError: Thiếu cột, bảng đầu vào rỗng, toàn bộ giá bị thiếu hoặc
-            không đổi được sang số, hay trùng khóa mã-ngày với giá, ngành hoặc sàn
-            mâu thuẫn.
+            không đổi được sang số, phiên của dòng còn lại không hợp lệ hoặc
+            không nhất quán theo ngày, hay trùng khóa với giá, ngành hoặc sàn mâu thuẫn.
         """
-        cot_gia = list(dict.fromkeys((*COT_BAT_BUOC, *self._cau_hinh.phan_tich["price_columns"])))
+        cot_gia = list(dict.fromkeys(
+            (*COT_BAT_BUOC, "phien", *self._cau_hinh.phan_tich["price_columns"])
+        ))
         kiem_tra_cot(df, set(cot_gia))
         if df.empty:
             raise DuLieuError("Bảng giá rỗng")
@@ -66,10 +72,6 @@ class BoLamSach:
         if bang["gia_dong_cua_dieu_chinh"].isna().all():
             raise DuLieuError("Cột gia_dong_cua_dieu_chinh toàn giá trị thiếu hoặc sai kiểu")
 
-        # Giữ thứ tự phiên của dữ liệu nguồn để không biến khoảng trống thành phiên liền kề.
-        if "phien" not in bang:
-            bang["phien"] = pd.factorize(bang["ngay"], sort=True)[0]
-
         gia_hop_le = (
             bang["gia_dong_cua_dieu_chinh"].gt(0)
             & np.isfinite(bang["gia_dong_cua_dieu_chinh"])
@@ -78,6 +80,7 @@ class BoLamSach:
             pd.Timestamp(self._cau_hinh.tu_ngay), pd.Timestamp(self._cau_hinh.den_ngay)
         )
         bang = bang.loc[gia_hop_le & trong_ky].dropna(subset=KHOA_PHIEN)
+        self._chuan_hoa_phien(bang)
         san_hop_le = bang["san"].isin(self._cau_hinh.du_lieu["exchanges"])
         bang["san"] = bang["san"].where(san_hop_le)
 
@@ -117,6 +120,38 @@ class BoLamSach:
         return int(sai_gia.sum() + sai_ngay.sum())
 
     @staticmethod
+    def _chuan_hoa_phien(bang: pd.DataFrame) -> None:
+        """Kiểm tra và giữ nguyên số phiên trên các dòng còn lại sau khi lọc."""
+        cac_phien: list[int] = []
+        for ma, ngay, gia_tri in bang[["ma", "ngay", "phien"]].itertuples(index=False, name=None):
+            try:
+                so = Decimal(gia_tri.strip()) if isinstance(gia_tri, str) else gia_tri
+                if isinstance(so, (bool, np.bool_)) or not isinstance(so, (Real, Decimal)):
+                    raise ValueError
+                phien = int(so)
+                if phien < 0 or so != phien:
+                    raise ValueError
+            except (InvalidOperation, ValueError, OverflowError) as exc:
+                raise DuLieuError(
+                    f"Cột phien của mã {ma} ngày {ngay:%Y-%m-%d} phải là số nguyên không âm"
+                ) from exc
+            cac_phien.append(phien)
+
+        kieu_phien = None if cac_phien else "int64"
+        bang["phien"] = pd.Series(cac_phien, index=bang.index, dtype=kieu_phien)
+        lich = bang[["ngay", "phien"]].drop_duplicates().sort_values("ngay")
+        ngay_truoc = None
+        phien_truoc = -1
+        for ngay, phien in lich.itertuples(index=False, name=None):
+            if ngay == ngay_truoc:
+                raise DuLieuError(f"Cột phien phải có một giá trị cho ngày {ngay:%Y-%m-%d}")
+            if phien <= phien_truoc:
+                raise DuLieuError(
+                    f"Cột phien phải tăng nghiêm ngặt theo ngày, lỗi tại {ngay:%Y-%m-%d}"
+                )
+            ngay_truoc, phien_truoc = ngay, phien
+
+    @staticmethod
     def _dem_trung_va_kiem_tra_xung_dot(bang: pd.DataFrame) -> int:
         """Đếm dòng trùng sau chuẩn hóa và từ chối xung đột giữa các giá trị đã biết."""
         trung = bang.duplicated(subset=KHOA_PHIEN, keep=False)
@@ -139,7 +174,7 @@ class BoLamSach:
         """Đối chiếu hai bảng và trả về số khuyết tật đã xử lý.
 
         Tham so:
-            truoc: Bảng gốc trước khi làm sạch.
+            truoc: Bảng gốc trước khi làm sạch, có cột phien.
             sau: Bảng đã làm sạch cần đối chiếu.
 
         Tra ve:
@@ -160,16 +195,17 @@ def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
     """Làm sạch bảng giá mà vẫn giữ nguyên bảng đầu vào.
 
     Tham so:
-        df: Bảng giá đầu vào.
+        df: Bảng giá đầu vào có cột phien.
 
     Tra ve:
         Bảng giá đã làm sạch có khóa mã-ngày duy nhất và thống kê trong attrs.
+        Số phiên được chuẩn về số nguyên, giữ nguyên giá trị và khoảng trống.
         Bảng có thể rỗng nếu mọi dòng bị loại qua bộ lọc.
 
     Ngoai le:
         DuLieuError: Cấu hình không đọc được hoặc không hợp lệ, bảng thiếu cột
-        hoặc rỗng, toàn bộ giá thiếu hoặc không đổi được sang số, hay trùng khóa
-        mã-ngày với giá, ngành hoặc sàn mâu thuẫn.
+        hoặc rỗng, toàn bộ giá thiếu hoặc sai kiểu, phiên không hợp lệ hoặc
+        không nhất quán theo ngày, hay trùng khóa với giá, ngành hoặc sàn mâu thuẫn.
     """
     return BoLamSach(CauHinh()).lam_sach(df)
 
@@ -178,7 +214,7 @@ def thong_ke_lam_sach(truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
     """Đối chiếu hai bảng và trả về thống kê làm sạch.
 
     Tham so:
-        truoc: Bảng gốc trước khi làm sạch.
+        truoc: Bảng gốc trước khi làm sạch, có cột phien.
         sau: Bảng đã làm sạch cần đối chiếu.
 
     Tra ve:
