@@ -112,3 +112,64 @@ def test_thong_ke_lam_sach():
         "kieu_sai": 1,           # Giá "abc" không đổi được sang số.
         "danh_muc_chuan_hoa": 1,  # Mã " fpt " được đổi thành "FPT".
     }
+
+
+@pytest.mark.parametrize("dao_thu_tu", [False, True], ids=["goc", "dao"])
+@pytest.mark.parametrize(
+    ("cot", "nhan"),
+    [
+        ("san", [" hsx ", " hnx "]),
+        ("nganh", [" technology ", " industrials "]),
+    ],
+    ids=["xung_dot_san", "xung_dot_nganh"],
+)
+def test_lam_sach_trung_khoa_cung_gia_nhung_xung_dot_nhan(
+    cot: str, nhan: list[str], dao_thu_tu: bool
+) -> None:
+    du_lieu = pd.DataFrame({
+        "ma": [" fpt ", "FPT"],
+        "ngay": ["2024-01-02", "2024-01-02"],
+        "san": ["HOSE", "HOSE"],
+        "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
+        "gia_dong_cua_dieu_chinh": [100, 100],
+    })
+    du_lieu[cot] = nhan
+    if dao_thu_tu:
+        du_lieu = du_lieu.iloc[::-1]
+
+    with pytest.raises(DuLieuError, match=rf"FPT 2024-01-02: Mâu thuẫn cột {cot}$"):
+        lam_sach(du_lieu)
+
+
+@pytest.mark.parametrize(
+    ("cot", "nhan", "nhan_giu_lai"),
+    [
+        ("san", ["KHONG_HOP_LE", "HOSE"], None),
+        ("san", ["HOSE", "KHONG_HOP_LE"], "HOSE"),
+        ("san", [" hsx ", "HOSE"], "HOSE"),
+        ("nganh", [None, "TECHNOLOGY"], None),
+        ("nganh", ["TECHNOLOGY", None], "TECHNOLOGY"),
+    ],
+    ids=["san_sai_truoc", "san_sai_sau", "san_bi_danh", "nganh_thieu_truoc", "nganh_thieu_sau"],
+)
+def test_lam_sach_trung_khoa_khong_xung_dot_nhan(
+    cot: str, nhan: list[str | None], nhan_giu_lai: str | None
+) -> None:
+    du_lieu = pd.DataFrame({
+        "ma": ["FPT", "FPT"],
+        "ngay": ["2024-01-02", "2024-01-02"],
+        "san": ["HOSE", "HOSE"],
+        "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
+        "gia_dong_cua_dieu_chinh": [100, 100],
+    })
+    du_lieu[cot] = nhan
+
+    ket_qua = lam_sach(du_lieu)
+
+    assert len(ket_qua) == 1
+    assert ket_qua.attrs["thong_ke_lam_sach"]["ban_ghi_trung"] == 1
+    gia_tri = ket_qua[cot].iloc[0]
+    if nhan_giu_lai is None:
+        assert pd.isna(gia_tri)
+    else:
+        assert gia_tri == nhan_giu_lai
