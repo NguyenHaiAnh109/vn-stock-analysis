@@ -81,7 +81,7 @@ def test_tinh_b3_chi_dung_cap_phien_hose_hnx_da_xac_minh(bang_hai_nganh) -> None
     bo = tao_bo()
     mong_doi = bo.tinh(gia.loc[gia["phien"].ne(2)])
 
-    ket_qua = bo.tinh_theo_san_xac_minh(pd.concat([gia, ngoai_san]).drop(columns="phien"))
+    ket_qua = bo.tinh_theo_san_xac_minh(pd.concat([gia, ngoai_san]))
 
     pd.testing.assert_frame_equal(ket_qua, mong_doi)
     assert ket_qua.attrs["so_phien"] == 2
@@ -150,18 +150,15 @@ def test_tinh_phuong_sai_bang_khong_khong_chia_cho_khong() -> None:
     assert "nganh_dong_gop_cao_nhat" not in BoRuiRo.tom_tat(ket_qua)
 
 
-def test_tinh_bo_cap_loi_suat_khong_lien_tiep() -> None:
+def test_tinh_bo_cap_loi_suat_khong_lien_tiep(bang_hai_nganh: pd.DataFrame) -> None:
     """Kiểm tra phép tính lợi suất bỏ qua cặp phiên bị ngắt quãng."""
-    bang = pd.concat([
-        tao_bang_gia("A", "X", LOI_SUAT_A),
-        tao_bang_gia("B", "Y", LOI_SUAT_B),
-    ], ignore_index=True)
-    bang.loc[bang["ma"].eq("A") & bang["phien"].eq(2), "phien"] = 9  # A thủng lịch.
+    thieu = bang_hai_nganh["ma"].eq("A") & bang_hai_nganh["phien"].eq(2)
+    bang = bang_hai_nganh.loc[~thieu]
 
     ket_qua = tao_bo(so_ma=2, so_phien=2).tinh(bang)
 
-    # A chỉ còn lợi suất ở phiên 1 và 4 (phiên 3 và 9 cách phiên trước hơn một bước),
-    # B vẫn đủ 4 phiên, nên chỉ hai phiên có đủ hai mã.
+    # A thiếu giá ở phiên 2 và không thể nối từ phiên 1 sang 3.
+    # Chỉ phiên 1 và 4 có lợi suất của cả hai mã.
     assert ket_qua.attrs["so_phien"] == 2
     assert ket_qua.attrs["so_phien_bi_loai_thieu_ma"] == 2
 
@@ -226,6 +223,33 @@ def test_tinh_bao_loi_thieu_cot(bang_hai_nganh: pd.DataFrame) -> None:
     """Kiểm tra lỗi DuLieuError khi bảng giá thiếu cột ngành."""
     with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: nganh"):
         tao_bo().tinh(bang_hai_nganh.drop(columns="nganh"))
+
+
+@pytest.mark.parametrize("ten_ham", ["tinh", "tinh_theo_san_xac_minh"])
+def test_tinh_bao_loi_thieu_cot_phien(bang_hai_nganh: pd.DataFrame, ten_ham: str) -> None:
+    """Hai đường tính B3 đều yêu cầu số phiên trên lịch chung."""
+    bang = bang_hai_nganh.drop(columns="phien").assign(san="HOSE", nguon_san="lich_su_niem_yet")
+    with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: phien"):
+        getattr(tao_bo(), ten_ham)(bang)
+
+
+@pytest.mark.parametrize(
+    ("tat_ca_ma", "phien_moi"),
+    [(False, 9), (True, 1), (True, 9)],
+    ids=["cung-ngay-khac-phien", "khac-ngay-cung-phien", "phien-giam-theo-ngay"],
+)
+def test_tinh_bao_loi_lich_phien_khong_nhat_quan(
+    bang_hai_nganh: pd.DataFrame, tat_ca_ma: bool, phien_moi: int,
+) -> None:
+    """Lịch chung có đúng một số phiên mỗi ngày và phải tăng theo ngày."""
+    dong = bang_hai_nganh["phien"].eq(2)
+    if not tat_ca_ma:
+        dong &= bang_hai_nganh["ma"].eq("A")
+    bang = bang_hai_nganh.copy()
+    bang.loc[dong, "phien"] = phien_moi
+
+    with pytest.raises(DuLieuError, match="Cột phien phải tăng theo ngày"):
+        tao_bo().tinh(bang)
 
 
 def test_tinh_bao_loi_khi_toan_bo_gia_bi_thieu(bang_hai_nganh: pd.DataFrame) -> None:
