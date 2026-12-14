@@ -31,7 +31,8 @@ class BoLamSach:
         Tra ve:
             Bảng mới, khóa mã-phiên duy nhất, kèm thống kê trong attrs.
         Ngoai le:
-            DuLieuError: Thiếu cột, bảng rỗng, toàn bộ giá bị thiếu hoặc giá bị xung đột.
+            DuLieuError: Thiếu cột, bảng rỗng, toàn bộ giá bị thiếu hoặc trùng khóa
+            mã-ngày với giá, ngành hoặc sàn mâu thuẫn.
         """
         cot_gia = list(dict.fromkeys((*COT_BAT_BUOC, *self._cau_hinh.phan_tich["price_columns"])))
         kiem_tra_cot(df, set(cot_gia))
@@ -56,11 +57,11 @@ class BoLamSach:
             pd.Timestamp(self._cau_hinh.tu_ngay), pd.Timestamp(self._cau_hinh.den_ngay)
         )
         bang = bang.loc[gia_hop_le & trong_ky].dropna(subset=KHOA_PHIEN)
-        so_dong_trung = self._dem_trung_va_kiem_tra_gia(bang)
-        bang = bang.drop_duplicates(KHOA_PHIEN).sort_values(KHOA_PHIEN).reset_index(drop=True)
-
         san_hop_le = bang["san"].isin(self._cau_hinh.du_lieu["exchanges"])
         bang["san"] = bang["san"].where(san_hop_le)
+
+        so_dong_trung = self._dem_trung_va_kiem_tra_xung_dot(bang)
+        bang = bang.drop_duplicates(KHOA_PHIEN).sort_values(KHOA_PHIEN).reset_index(drop=True)
         bang["nam"] = bang["ngay"].dt.year
         bang.attrs["thong_ke_lam_sach"] = {
             "gia_tri_thieu": gia_tri_thieu,
@@ -95,11 +96,22 @@ class BoLamSach:
         return int(sai_gia.sum() + sai_ngay.sum())
 
     @staticmethod
-    def _dem_trung_va_kiem_tra_gia(bang: pd.DataFrame) -> int:
+    def _dem_trung_va_kiem_tra_xung_dot(bang: pd.DataFrame) -> int:
+        """Đếm dòng trùng sau chuẩn hóa và từ chối xung đột giữa các giá trị đã biết."""
         trung = bang.duplicated(subset=KHOA_PHIEN, keep=False)
-        gia_khac_nhau = bang.loc[trung].groupby(KHOA_PHIEN)["gia_dong_cua_dieu_chinh"].nunique()
+        nhom_trung = bang.loc[trung].groupby(KHOA_PHIEN)
+        gia_khac_nhau = nhom_trung["gia_dong_cua_dieu_chinh"].nunique()
         if gia_khac_nhau.gt(1).any():
             raise DuLieuError("Khóa ma-ngay trùng với nhiều giá đóng cửa khác nhau")
+
+        so_nhan = nhom_trung[["nganh", "san"]].nunique(dropna=True)
+        for cot in so_nhan:
+            xung_dot = so_nhan[cot].gt(1)
+            if xung_dot.any():
+                ma, ngay = so_nhan.index[xung_dot][0]
+                raise DuLieuError(
+                    f"Khóa ma-ngay {ma} {ngay:%Y-%m-%d}: Mâu thuẫn cột {cot}"
+                )
         return int(bang.duplicated(subset=KHOA_PHIEN).sum())
 
     def thong_ke(self, truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
