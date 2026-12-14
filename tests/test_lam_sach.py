@@ -1,5 +1,7 @@
 """Kiểm tra các quy tắc làm sạch bằng bảng giá nhỏ."""
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -7,7 +9,7 @@ from src.vn_stock_analysis.lam_sach import lam_sach, thong_ke_lam_sach
 from src.vn_stock_analysis.lop_co_so import DuLieuError
 
 
-def test_chuan_hoa_du_lieu():
+def test_lam_sach_chuan_hoa_du_lieu():
     du_lieu = pd.DataFrame({
         "ma": [" fpt "],
         "ngay": ["2024-01-02"],
@@ -31,7 +33,7 @@ def test_chuan_hoa_du_lieu():
     pd.testing.assert_frame_equal(du_lieu, ban_goc)
 
 
-def test_bo_dong_khong_hop_le():
+def test_lam_sach_bo_dong_khong_hop_le():
     # Chỉ dòng ngày 2024-01-02 có cả ngày và giá hợp lệ.
     du_lieu = pd.DataFrame({
         "ma": "FPT",
@@ -51,7 +53,7 @@ def test_bo_dong_khong_hop_le():
     assert ket_qua["gia_dong_cua_dieu_chinh"].tolist() == [100]
 
 
-def test_bo_trung_khi_cung_gia():
+def test_lam_sach_bo_trung_khi_cung_gia():
     du_lieu = pd.DataFrame({
         "ma": ["FPT", "FPT"],
         "ngay": ["2024-01-02", "2024-01-02"],
@@ -67,7 +69,7 @@ def test_bo_trung_khi_cung_gia():
     assert thong_ke_lam_sach(du_lieu, ket_qua)["ban_ghi_trung"] == 1
 
 
-def test_bao_loi_khi_trung_khoa_khac_gia():
+def test_lam_sach_bao_loi_khi_trung_khoa_khac_gia():
     du_lieu = pd.DataFrame({
         "ma": ["FPT", "FPT"],
         "ngay": ["2024-01-02", "2024-01-02"],
@@ -81,7 +83,7 @@ def test_bao_loi_khi_trung_khoa_khac_gia():
         lam_sach(du_lieu)
 
 
-def test_giu_khoang_trong_giua_cac_phien():
+def test_lam_sach_giu_khoang_trong_giua_cac_phien():
     du_lieu = pd.DataFrame({
         "ma": ["FPT", "FPT", "FPT"],
         "ngay": ["2024-01-02", "2024-01-03", "2024-01-04"],
@@ -98,15 +100,9 @@ def test_giu_khoang_trong_giua_cac_phien():
     assert ket_qua["gia_dong_cua_dieu_chinh"].tolist() == [100, 110]
 
 
-def test_thong_ke_lam_sach():
-    du_lieu = pd.DataFrame({
-        "ma": [" fpt ", "FPT", "FPT", "FPT"],
-        "ngay": ["2024-01-02", "2024-01-02", "2024-01-03", "2024-01-04"],
-        "san": ["HOSE", "HOSE", "HOSE", "HOSE"],
-        "nganh": ["TECHNOLOGY", "TECHNOLOGY", None, "TECHNOLOGY"],
-        "gia_dong_cua_dieu_chinh": [100, 100, 105, "abc"],
-        "phien": [10, 10, 11, 12],
-    })
+def test_thong_ke_lam_sach_khop_dap_so_tinh_tay():
+    tep_mau = Path(__file__).resolve().parent / "du_lieu_mau" / "lam_sach.csv"
+    du_lieu = pd.read_csv(tep_mau)
 
     ket_qua = lam_sach(du_lieu)
     thong_ke = thong_ke_lam_sach(du_lieu, ket_qua)
