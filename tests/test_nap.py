@@ -29,6 +29,18 @@ def test_nap_du_lieu_doc_csv_hop_le(thu_muc_mau: Path) -> None:
     assert bang["san"].tolist() == ["HNX", "HOSE"]
     assert bang["nganh"].tolist() == ["FINANCIALS", "FINANCIALS"]
     assert bang["gia_dong_cua_dieu_chinh"].tolist() == [20.5, 21.0]
+    assert bang["phien"].tolist() == [10, 13]
+
+
+def test_nap_du_lieu_bao_loi_khi_csv_thieu_cot_phien(
+    thu_muc_mau: Path, tmp_path: Path
+) -> None:
+    bang = pd.read_csv(thu_muc_mau / "gia_da_ghep.csv").drop(columns="phien")
+    tep = tmp_path / "gia_thieu_phien.csv"
+    bang.to_csv(tep, index=False)
+
+    with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: phien"):
+        nap_du_lieu(tep)
 
 
 def test_nap_du_lieu_bao_loi_khi_csv_thieu_cot_san(thu_muc_mau: Path) -> None:

@@ -14,6 +14,7 @@ def test_chuan_hoa_du_lieu():
         "san": ["hsx"],
         "nganh": [" technology "],
         "gia_dong_cua_dieu_chinh": ["100.5"],
+        "phien": [10],
     })
     ban_goc = du_lieu.copy()
 
@@ -41,6 +42,7 @@ def test_bo_dong_khong_hop_le():
         "san": "HOSE",
         "nganh": "TECHNOLOGY",
         "gia_dong_cua_dieu_chinh": [100, 0, -10, "abc", 105, 110],
+        "phien": [10, 11, 12, 13, 14, 15],
     })
 
     ket_qua = lam_sach(du_lieu)
@@ -56,6 +58,7 @@ def test_bo_trung_khi_cung_gia():
         "san": ["HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
         "gia_dong_cua_dieu_chinh": [100, 100],
+        "phien": [10, 10],
     })
 
     ket_qua = lam_sach(du_lieu)
@@ -71,6 +74,7 @@ def test_bao_loi_khi_trung_khoa_khac_gia():
         "san": ["HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
         "gia_dong_cua_dieu_chinh": [100, 110],
+        "phien": [10, 10],
     })
 
     with pytest.raises(DuLieuError, match="nhiều giá đóng cửa khác nhau"):
@@ -101,6 +105,7 @@ def test_thong_ke_lam_sach():
         "san": ["HOSE", "HOSE", "HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY", None, "TECHNOLOGY"],
         "gia_dong_cua_dieu_chinh": [100, 100, 105, "abc"],
+        "phien": [10, 10, 11, 12],
     })
 
     ket_qua = lam_sach(du_lieu)
@@ -132,6 +137,7 @@ def test_lam_sach_trung_khoa_cung_gia_nhung_xung_dot_nhan(
         "san": ["HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
         "gia_dong_cua_dieu_chinh": [100, 100],
+        "phien": [10, 10],
     })
     du_lieu[cot] = nhan
     if dao_thu_tu:
@@ -161,6 +167,7 @@ def test_lam_sach_trung_khoa_khong_xung_dot_nhan(
         "san": ["HOSE", "HOSE"],
         "nganh": ["TECHNOLOGY", "TECHNOLOGY"],
         "gia_dong_cua_dieu_chinh": [100, 100],
+        "phien": [10, 10],
     })
     du_lieu[cot] = nhan
 
@@ -173,3 +180,67 @@ def test_lam_sach_trung_khoa_khong_xung_dot_nhan(
         assert pd.isna(gia_tri)
     else:
         assert gia_tri == nhan_giu_lai
+
+
+@pytest.fixture
+def bang_co_phien() -> pd.DataFrame:
+    return pd.DataFrame({
+        "ma": ["FPT", "FPT", "FPT"],
+        "ngay": ["2024-01-02", "2024-01-03", "2024-01-04"],
+        "san": ["HOSE"] * 3,
+        "nganh": ["TECHNOLOGY"] * 3,
+        "gia_dong_cua_dieu_chinh": [100, 0, 110],
+        "phien": ["10", "khong_hop_le", 13.0],
+    })
+
+
+def test_lam_sach_thieu_cot_phien(bang_co_phien: pd.DataFrame) -> None:
+    with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: phien"):
+        lam_sach(bang_co_phien.drop(columns="phien"))
+
+
+@pytest.mark.parametrize(
+    "phien",
+    [None, float("nan"), -1, True, False, float("inf"), "abc", 10.5, "10.00000000000000001"],
+    ids=["thieu", "nan", "am", "true", "false", "vo_cuc", "sai_kieu", "le", "le_do_chinh_xac"],
+)
+def test_lam_sach_bao_loi_phien_khong_hop_le(
+    bang_co_phien: pd.DataFrame, phien: object
+) -> None:
+    bang_co_phien.loc[0, "phien"] = phien
+
+    with pytest.raises(DuLieuError, match="Cột phien của mã FPT ngày 2024-01-02"):
+        lam_sach(bang_co_phien)
+
+
+@pytest.mark.parametrize("phien", [10, 9], ids=["khac_ngay_cung_phien", "phien_giam_theo_ngay"])
+def test_lam_sach_bao_loi_phien_khong_tang_theo_ngay(
+    bang_co_phien: pd.DataFrame, phien: int
+) -> None:
+    bang_co_phien.loc[2, "phien"] = phien
+
+    with pytest.raises(DuLieuError, match="tăng nghiêm ngặt"):
+        lam_sach(bang_co_phien)
+
+
+@pytest.mark.parametrize("ma", ["FPT", "ACB"], ids=["trung_khoa", "khac_ma"])
+def test_lam_sach_bao_loi_cung_ngay_khac_phien(bang_co_phien: pd.DataFrame, ma: str) -> None:
+    dong_xung_dot = bang_co_phien.iloc[[0]].assign(ma=ma, phien=11)
+    du_lieu = pd.concat([bang_co_phien, dong_xung_dot], ignore_index=True)
+
+    with pytest.raises(DuLieuError, match="Cột phien phải có một giá trị cho ngày 2024-01-02"):
+        lam_sach(du_lieu)
+
+
+def test_lam_sach_chuan_hoa_phien_giu_khoang_trong_va_bang_goc(
+    bang_co_phien: pd.DataFrame,
+) -> None:
+    dong_cung_phien = bang_co_phien.iloc[[0]].assign(ma="ACB", phien=10.0)
+    du_lieu = pd.concat([bang_co_phien, dong_cung_phien], ignore_index=True)
+    ban_goc = du_lieu.copy(deep=True)
+
+    ket_qua = lam_sach(du_lieu)
+
+    assert ket_qua["phien"].tolist() == [10, 10, 13]
+    assert pd.api.types.is_integer_dtype(ket_qua["phien"])
+    pd.testing.assert_frame_equal(du_lieu, ban_goc)
