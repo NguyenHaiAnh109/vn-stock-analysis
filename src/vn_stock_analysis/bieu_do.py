@@ -25,17 +25,20 @@ MAU_RUI_RO_AM = "#2e7d32"
 
 
 def _chuan_bi_duong_dan(duong_dan: str | Path) -> Path:
+    """Tạo thư mục cha nếu cần và trả về đường dẫn tệp dưới dạng Path."""
     p = Path(duong_dan)
     p.parent.mkdir(parents=True, exist_ok=True)
     return p
 
 
 def _cau_hinh_font() -> None:
+    """Đặt font hỗ trợ tiếng Việt và cấu hình hiển thị dấu âm cho Matplotlib."""
     plt.rcParams["axes.unicode_minus"] = False
     plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "sans-serif"]
 
 
 def _luu_hinh(fig: Figure, duong_dan: str | Path, dpi: int) -> Path:
+    """Lưu hình theo DPI yêu cầu, trả về đường dẫn và luôn đóng hình sau khi lưu."""
     try:
         out = _chuan_bi_duong_dan(duong_dan)
         fig.savefig(out, dpi=dpi, bbox_inches="tight")

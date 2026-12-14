@@ -304,7 +304,7 @@ def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
 
 ################quanghungcode tiep nha
 NHAN_CHUA_PHAN_NGANH = "UNCLASSIFIED"
-COT_RUI_RO = {"ma", "ngay", "nganh", GIA}
+COT_RUI_RO = {"ma", "ngay", "nganh", "phien", GIA}
 COT_DONG_GOP = [
     "nganh", "so_ma", "ty_trong_binh_quan_pct", "dong_gop_pct", "hang", "trang_thai",
 ]
@@ -333,12 +333,14 @@ class BoRuiRo:
         self._dung_sai = self._so_thuc("variance_tolerance")
  
     def _so_nguyen(self, khoa: str, toi_thieu: int) -> int:
+        """Đọc số nguyên từ cấu hình analysis, yêu cầu giá trị từ toi_thieu trở lên."""
         gia_tri = self._cau_hinh.phan_tich.get(khoa)
         if type(gia_tri) is not int or gia_tri < toi_thieu:
             raise DuLieuError(f"analysis.{khoa} phải là số nguyên từ {toi_thieu} trở lên")
         return gia_tri
  
     def _so_thuc(self, khoa: str) -> float:
+        """Đọc số hữu hạn không âm từ cấu hình analysis và trả về kiểu float."""
         gia_tri = self._cau_hinh.phan_tich.get(khoa)
         if type(gia_tri) not in (int, float) or not np.isfinite(gia_tri) or gia_tri < 0:
             raise DuLieuError(f"analysis.{khoa} phải là số không âm")
@@ -348,8 +350,8 @@ class BoRuiRo:
         """Tính B3 từ các cặp phiên HOSE/HNX đã xác minh theo lịch sử niêm yết.
 
         Tham so:
-            df: Bảng giá sạch theo phiên có mã, ngày, ngành, giá đóng cửa điều chỉnh,
-                sàn và nguồn sàn. Nếu thiếu cột phien, dùng lịch chung trước khi lọc sàn.
+            df: Bảng giá sạch có mã, ngày, ngành, giá đóng cửa điều chỉnh, sàn,
+                nguồn sàn và cột phien chứa số thứ tự trên lịch phiên chung.
         Tra ve:
             Bảng B3 có một dòng mỗi ngành, kèm tỷ trọng bình quân và tỷ lệ đóng góp (%).
         Ngoai le:
@@ -362,10 +364,6 @@ class BoRuiRo:
         if not hop_le.any():
             raise DuLieuError("Không có phiên HOSE/HNX đã xác minh để tính B3")
 
-        if "phien" not in df:
-            # Giữ khoảng trống trên lịch chung để hai đầu lợi suất vẫn là hai phiên liên tiếp.
-            ngay = pd.to_datetime(df["ngay"], errors="coerce", format="mixed", utc=True).dt.normalize()
-            df = df.assign(phien=pd.factorize(ngay, sort=True)[0])
         return self.tinh(df.loc[hop_le])
 
     def tinh(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -378,8 +376,8 @@ class BoRuiRo:
         chia cho phương sai danh mục. Mọi ngành dùng chung một tập phiên.
  
         Tham so:
-            df: Bảng giá theo phiên đã làm sạch (cần ma, ngay, nganh, gia_dong_cua_dieu_chinh;
-                cột phien, nếu có, là số thứ tự phiên chung).
+            df: Bảng giá sạch bắt buộc có ma, ngay, nganh, gia_dong_cua_dieu_chinh
+                và phien. Giữ nguyên số phiên của lịch chung khi lọc dữ liệu.
         Tra ve:
             Một dòng mỗi ngành, đơn vị phần trăm, xếp giảm dần theo đóng góp. Đóng góp
             âm được giữ nguyên. Khi phương sai không vượt ngưỡng cấu hình, tỷ lệ đóng
@@ -438,12 +436,12 @@ class BoRuiRo:
         return ket_qua
  
     def _chuan_bi(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Kiểm tra bảng giá và giữ số thứ tự phiên trên bản sao dùng để tính B3."""
         kiem_tra_cot(df, COT_RUI_RO)
         if df.empty:
             raise DuLieuError("Bảng giá rỗng")
  
-        cot_tuy_chon = [cot for cot in ("phien",) if cot in df.columns]
-        bang = df[[*sorted(COT_RUI_RO), *cot_tuy_chon]].copy()
+        bang = df[sorted(COT_RUI_RO)].copy()
         bang["ngay"] = (
             pd.to_datetime(bang["ngay"], errors="coerce", format="mixed", utc=True)
             .dt.tz_convert(None).dt.normalize()
@@ -453,13 +451,17 @@ class BoRuiRo:
         if bang[["ma", "ngay"]].isna().any().any() or bang.duplicated(["ma", "ngay"]).any():
             raise DuLieuError("Khóa ma-ngay phải đầy đủ và duy nhất")
  
-        if "phien" in bang:
-            phien = pd.to_numeric(bang["phien"], errors="coerce")
-            if not (np.isfinite(phien) & phien.ge(0) & phien.mod(1).eq(0)).fillna(False).all():
-                raise DuLieuError("Cột phien phải chứa số thứ tự phiên nguyên không âm")
-            bang["phien"] = phien
-        else:
-            bang["phien"] = pd.factorize(bang["ngay"], sort=True)[0]
+        phien = pd.to_numeric(bang["phien"], errors="coerce")
+        if not (np.isfinite(phien) & phien.ge(0) & phien.mod(1).eq(0)).fillna(False).all():
+            raise DuLieuError("Cột phien phải chứa số thứ tự phiên nguyên không âm")
+        bang["phien"] = phien
+        lich = bang[["ngay", "phien"]].drop_duplicates().sort_values("ngay")
+        if (
+            lich["ngay"].duplicated().any()
+            or lich["phien"].duplicated().any()
+            or not lich["phien"].is_monotonic_increasing
+        ):
+            raise DuLieuError("Cột phien phải tăng theo ngày và có một giá trị cho mỗi ngày")
  
         gia = pd.to_numeric(bang[GIA], errors="coerce")
         bang[GIA] = gia.where(np.isfinite(gia) & gia.gt(0))
@@ -469,6 +471,7 @@ class BoRuiRo:
  
     @staticmethod
     def _ma_tran_loi_suat(bang: pd.DataFrame) -> pd.DataFrame:
+        """Lập ma trận phiên × mã với lợi suất từ các cặp giá ở hai phiên liền kề."""
         nhom = bang.groupby("ma")
         lien_tiep = nhom["phien"].diff().eq(1)
         loi_suat = bang[GIA].div(nhom[GIA].shift()).sub(1)
@@ -477,6 +480,7 @@ class BoRuiRo:
  
     @staticmethod
     def _nganh_theo_ma(bang: pd.DataFrame) -> pd.Series:
+        """Lấy ngành theo mã, gán UNCLASSIFIED nếu thiếu nhãn hoặc có nhiều nhãn ngành."""
         nhom = bang.groupby("ma")["nganh"]
         nganh = nhom.first().where(nhom.nunique().le(1))
         return nganh.fillna(NHAN_CHUA_PHAN_NGANH)
