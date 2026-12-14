@@ -11,28 +11,46 @@ KHOA_PHIEN = ["ma", "ngay"]
 
 
 class BoLamSach:
-    """Làm sạch bản sao bảng giá theo cấu hình của đồ án."""
+    """Làm sạch bản sao bảng giá theo cấu hình của đồ án.
+
+    Tham so:
+        cau_hinh: Cấu hình khoảng ngày, sàn hợp lệ và quy tắc chuẩn hóa danh mục.
+
+    Tra ve:
+        Đối tượng BoLamSach dùng để làm sạch và đối chiếu thống kê bảng giá.
+
+    Ngoai le:
+        Không có ngoại lệ riêng khi khởi tạo với tham số đúng kiểu.
+    """
 
     def __init__(self, cau_hinh: CauHinh) -> None:
         """Giữ cấu hình dùng trong quá trình làm sạch.
 
         Tham so:
             cau_hinh: Cấu hình khoảng ngày, sàn hợp lệ và bảng tra danh mục.
+
         Tra ve:
-            Bộ làm sạch theo cấu hình đã nhận.
+            None.
+
+        Ngoai le:
+            Không có ngoại lệ riêng khi tham số đúng kiểu.
         """
         self._cau_hinh = cau_hinh
 
     def lam_sach(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Chuẩn hóa và loại các dòng có mã, ngày hoặc giá không hợp lệ.
+        """Chuẩn hóa bảng giá và loại các dòng có mã, ngày hoặc giá không hợp lệ.
 
         Tham so:
             df: Bảng giá gốc, giữ nguyên sau khi gọi.
+
         Tra ve:
-            Bảng mới, khóa mã-phiên duy nhất, kèm thống kê trong attrs.
+            DataFrame mới có khóa mã-ngày duy nhất và thống kê trong attrs.
+            Bảng có thể rỗng nếu mọi dòng bị loại qua bộ lọc.
+
         Ngoai le:
-            DuLieuError: Thiếu cột, bảng rỗng, toàn bộ giá bị thiếu hoặc trùng khóa
-            mã-ngày với giá, ngành hoặc sàn mâu thuẫn.
+            DuLieuError: Thiếu cột, bảng đầu vào rỗng, toàn bộ giá bị thiếu hoặc
+            không đổi được sang số, hay trùng khóa mã-ngày với giá, ngành hoặc sàn
+            mâu thuẫn.
         """
         cot_gia = list(dict.fromkeys((*COT_BAT_BUOC, *self._cau_hinh.phan_tich["price_columns"])))
         kiem_tra_cot(df, set(cot_gia))
@@ -52,7 +70,10 @@ class BoLamSach:
         if "phien" not in bang:
             bang["phien"] = pd.factorize(bang["ngay"], sort=True)[0]
 
-        gia_hop_le = bang["gia_dong_cua_dieu_chinh"].gt(0) & np.isfinite(bang["gia_dong_cua_dieu_chinh"])
+        gia_hop_le = (
+            bang["gia_dong_cua_dieu_chinh"].gt(0)
+            & np.isfinite(bang["gia_dong_cua_dieu_chinh"])
+        )
         trong_ky = bang["ngay"].between(
             pd.Timestamp(self._cau_hinh.tu_ngay), pd.Timestamp(self._cau_hinh.den_ngay)
         )
@@ -119,11 +140,15 @@ class BoLamSach:
 
         Tham so:
             truoc: Bảng gốc trước khi làm sạch.
-            sau: Kết quả cần đối chiếu.
+            sau: Bảng đã làm sạch cần đối chiếu.
+
         Tra ve:
-            Từ điển gồm đúng bốn số đếm theo đề bài.
+            Từ điển số nguyên gồm gia_tri_thieu, ban_ghi_trung, kieu_sai
+            và danh_muc_chuan_hoa.
+
         Ngoai le:
-            DuLieuError: Bảng sau không khớp kết quả làm sạch bảng trước.
+            DuLieuError: Bảng trước không thể làm sạch hoặc bảng sau không khớp
+            với kết quả làm sạch bảng trước.
         """
         ket_qua = self.lam_sach(truoc)
         if not ket_qua.equals(sau):
@@ -136,23 +161,32 @@ def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
 
     Tham so:
         df: Bảng giá đầu vào.
+
     Tra ve:
-        Bảng giá đã làm sạch.
+        Bảng giá đã làm sạch có khóa mã-ngày duy nhất và thống kê trong attrs.
+        Bảng có thể rỗng nếu mọi dòng bị loại qua bộ lọc.
+
     Ngoai le:
-        DuLieuError: Khi bảng hoặc cấu hình không hợp lệ.
+        DuLieuError: Cấu hình không đọc được hoặc không hợp lệ, bảng thiếu cột
+        hoặc rỗng, toàn bộ giá thiếu hoặc không đổi được sang số, hay trùng khóa
+        mã-ngày với giá, ngành hoặc sàn mâu thuẫn.
     """
     return BoLamSach(CauHinh()).lam_sach(df)
 
 
 def thong_ke_lam_sach(truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
-    """Đối chiếu thống kê của bảng trước và sau làm sạch.
+    """Đối chiếu hai bảng và trả về thống kê làm sạch.
 
     Tham so:
-        truoc: Bảng gốc.
-        sau: Bảng đã làm sạch.
+        truoc: Bảng gốc trước khi làm sạch.
+        sau: Bảng đã làm sạch cần đối chiếu.
+
     Tra ve:
-        Bốn số đếm khuyết tật.
+        Từ điển số nguyên gồm gia_tri_thieu, ban_ghi_trung, kieu_sai
+        và danh_muc_chuan_hoa.
+
     Ngoai le:
-        DuLieuError: Khi hai bảng không tương ứng.
+        DuLieuError: Cấu hình không đọc được hoặc không hợp lệ, bảng trước
+        không thể làm sạch hoặc bảng sau không khớp kết quả làm sạch.
     """
     return BoLamSach(CauHinh()).thong_ke(truoc, sau)
