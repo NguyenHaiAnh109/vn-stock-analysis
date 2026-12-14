@@ -231,6 +231,13 @@ def test_tong_hop_bao_loi_thieu_cot(bang_hai_san: pd.DataFrame) -> None:
         tong_hop(bang_hai_san.drop(columns="nganh"), COT_NHOM)
 
 
+def test_theo_ma_nam_bao_loi_thieu_cot_phien(bang_hai_san: pd.DataFrame) -> None:
+    """Cột phien là bắt buộc theo hợp đồng dữ liệu; bảng thiếu phien bị từ chối."""
+    bo_pt = BoPhanTich(CauHinh())
+    with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: phien"):
+        bo_pt.theo_ma_nam(bang_hai_san.drop(columns="phien"))
+
+
 def test_tra_loi_cau_hoi_bao_loi_khi_toan_bo_gia_bi_thieu(
     bang_hai_san: pd.DataFrame,
 ) -> None:

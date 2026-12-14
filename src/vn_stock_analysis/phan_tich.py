@@ -45,7 +45,8 @@ class BoPhanTich:
 
         Tham so:
             df: Bảng giá có đủ các phiên của lịch chung trong các năm cần phân tích.
-                Cột phien, nếu có, là số thứ tự phiên chung do bộ nạp tạo.
+                Cột phien là số thứ tự phiên chung do bộ nạp tạo và là cột
+                bắt buộc theo hợp đồng dữ liệu đã chốt.
         Tra ve:
             Một dòng mỗi mã-năm. Chỉ tiêu ở đơn vị phần trăm, kèm số lợi suất
             ngày hợp lệ, nhãn sàn và cờ xác minh theo lịch sử niêm yết.
@@ -104,12 +105,22 @@ class BoPhanTich:
         ]]
 
     def _chuan_bi(self, df: pd.DataFrame) -> pd.DataFrame:
-        kiem_tra_cot(df, set(COT_BAT_BUOC))
+        """Kiểm tra và chuẩn hóa bảng giá trước khi tính.
+
+        Tham so:
+            df: Bảng giá có đủ cột bắt buộc, trong đó phien là cột bắt buộc
+                theo hợp đồng dữ liệu đã chốt (bảng sạch của lam_sach luôn có).
+        Tra ve:
+            Bản sao đã chuẩn hóa, không sửa bảng đầu vào.
+        Ngoai le:
+            DuLieuError: Thiếu cột, bảng rỗng, khóa hỏng hoặc phien sai.
+        """
+        kiem_tra_cot(df, set(COT_BAT_BUOC) | {"phien"})
         if df.empty:
             raise DuLieuError("Bảng giá rỗng")
 
-        cot_tuy_chon = [cot for cot in ("phien", "nguon_san") if cot in df.columns]
-        bang = df[[*COT_BAT_BUOC, *cot_tuy_chon]].copy()
+        cot_tuy_chon = [cot for cot in ("nguon_san",) if cot in df.columns]
+        bang = df[[*COT_BAT_BUOC, "phien", *cot_tuy_chon]].copy()
         bang["ngay"] = (
             pd.to_datetime(bang["ngay"], errors="coerce", format="mixed", utc=True)
             .dt.tz_convert(None).dt.normalize()
@@ -119,17 +130,14 @@ class BoPhanTich:
         if bang[["ma", "ngay"]].isna().any().any() or bang.duplicated(["ma", "ngay"]).any():
             raise DuLieuError("Khóa ma-ngay phải đầy đủ và duy nhất")
 
-        if "phien" in bang:
-            phien = pd.to_numeric(bang["phien"], errors="coerce")
-            hop_le = np.isfinite(phien) & phien.ge(0) & phien.mod(1).eq(0)
-            if not hop_le.fillna(False).all():
-                raise DuLieuError("Cột phien phải chứa số thứ tự phiên nguyên không âm")
-            bang["phien"] = phien
-            lich = bang[["ngay", "phien"]].drop_duplicates().sort_values("ngay")
-            if lich["ngay"].duplicated().any() or not lich["phien"].diff().iloc[1:].gt(0).all():
-                raise DuLieuError("Cột phien phải tăng theo ngày và có một giá trị cho mỗi ngày")
-        else:
-            bang["phien"] = pd.factorize(bang["ngay"], sort=True)[0]
+        phien = pd.to_numeric(bang["phien"], errors="coerce")
+        hop_le = np.isfinite(phien) & phien.ge(0) & phien.mod(1).eq(0)
+        if not hop_le.fillna(False).all():
+            raise DuLieuError("Cột phien phải chứa số thứ tự phiên nguyên không âm")
+        bang["phien"] = phien
+        lich = bang[["ngay", "phien"]].drop_duplicates().sort_values("ngay")
+        if lich["ngay"].duplicated().any() or not lich["phien"].diff().iloc[1:].gt(0).all():
+            raise DuLieuError("Cột phien phải tăng theo ngày và có một giá trị cho mỗi ngày")
 
         gia = pd.to_numeric(bang[GIA], errors="coerce")
         bang[GIA] = gia.where(np.isfinite(gia) & gia.gt(0))
