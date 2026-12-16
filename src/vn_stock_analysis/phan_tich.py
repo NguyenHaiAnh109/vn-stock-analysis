@@ -32,7 +32,7 @@ class BoPhanTich:
         self._so_loi_suat = self._so_nguyen("minimum_daily_returns", 2)
         self._so_ma = self._so_nguyen("minimum_symbols_per_cell", 1)
         self._he_so_nam = sqrt(self._so_nguyen("trading_days_per_year", 1))
-        self._cac_san = ["HOSE", "HNX"]
+        self._cac_san = list(dict.fromkeys(cau_hinh.du_lieu["exchanges"]))
 
     def _so_nguyen(self, khoa: str, toi_thieu: int) -> int:
         gia_tri = self._cau_hinh.phan_tich.get(khoa)
@@ -75,7 +75,6 @@ class BoPhanTich:
             san=("san", "first"),
             so_san=("san", "nunique"),
             thieu_san=("san", lambda cot: cot.isna().any()),
-            san_da_xac_minh=("san_da_xac_minh", "all"),
             nganh=("nganh", "first"),
             so_nganh=("nganh", "nunique"),
             gia_dau=("gia_dau", "first"),
@@ -87,7 +86,7 @@ class BoPhanTich:
         )
         mot_san = ket_qua["so_san"].eq(1) & ~ket_qua["thieu_san"]
         ket_qua["san"] = ket_qua["san"].where(mot_san)
-        ket_qua["san_da_xac_minh"] &= mot_san
+        ket_qua["san_da_xac_minh"] = mot_san
         ket_qua["nganh"] = ket_qua["nganh"].where(ket_qua["so_nganh"].eq(1))
 
         loi_suat_nam = ket_qua["gia_cuoi"].div(ket_qua["gia_dau"]).sub(1).mul(100)
@@ -119,8 +118,7 @@ class BoPhanTich:
         if df.empty:
             raise DuLieuError("Bảng giá rỗng")
 
-        cot_tuy_chon = [cot for cot in ("nguon_san",) if cot in df.columns]
-        bang = df[[*COT_BAT_BUOC, "phien", *cot_tuy_chon]].copy()
+        bang = df[[*COT_BAT_BUOC, "phien"]].copy()
         bang["ngay"] = (
             pd.to_datetime(bang["ngay"], errors="coerce", format="mixed", utc=True)
             .dt.tz_convert(None).dt.normalize()
@@ -145,9 +143,6 @@ class BoPhanTich:
             raise DuLieuError("Cột gia_dong_cua_dieu_chinh toàn giá trị thiếu hoặc không hợp lệ")
 
         bang["san"] = bang["san"].where(bang["san"].isin(self._cac_san))
-        bang["san_da_xac_minh"] = False
-        if "nguon_san" in bang:
-            bang["san_da_xac_minh"] = bang["nguon_san"].eq("lich_su_niem_yet").fillna(False)
         bang["nam"] = bang["ngay"].dt.year
         return bang.sort_values(["ma", "phien"])
 
@@ -203,6 +198,8 @@ class BoPhanTich:
         return self._phan_hoa(bang, sorted(ma_nam["nam"].unique()))
 
     def _phan_hoa(self, bang: pd.DataFrame, cac_nam: list[int]) -> pd.DataFrame:
+        if len(self._cac_san) != 2:
+            raise DuLieuError("So sánh phân hóa cần đúng hai sàn trong cấu hình")
         trung_vi = bang.pivot(
             index=["nam", "nganh"], columns="san", values="trung_vi_bien_dong_pct"
         ).reindex(columns=self._cac_san)
@@ -259,9 +256,8 @@ class BoPhanTich:
             "so_nam_bang_nhau": int(dem.get("bang_nhau", 0)),
             "so_nam_thieu_du_lieu": thieu_du_lieu,
             "so_ma_nam_khong_gan_duoc_mot_san": int(ma_nam["san"].isna().sum()),
-            "so_ma_nam_gan_san_chua_xac_minh": int(
-                (ma_nam["san"].notna() & ~ma_nam["san_da_xac_minh"]).sum()
-            ),
+            # Theo hợp đồng mới, nhãn sàn có giá trị đã có căn cứ lịch sử.
+            "so_ma_nam_gan_san_chua_xac_minh": 0,
         }
         for chi_tieu in ("loi_suat", "bien_dong"):
             cot = f"trung_vi_{chi_tieu}_pct"

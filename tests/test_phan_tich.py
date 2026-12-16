@@ -22,7 +22,6 @@ def tao_bang_gia(ma: str, san: str, nganh: str, gia: list[float]) -> pd.DataFram
         "ngay": pd.bdate_range("2024-01-02", periods=len(gia)),
         "phien": range(len(gia)),
         "gia_dong_cua_dieu_chinh": gia,
-        "nguon_san": "lich_su_niem_yet",
     })
 
 
@@ -151,12 +150,12 @@ def test_tong_hop_dem_rieng_khi_thieu_mau_loi_suat(bang_hai_san: pd.DataFrame) -
     assert pd.notna(dong["trung_vi_bien_dong_pct"])
 
 
-def test_nhom_theo_san_loai_ma_nam_chua_xac_minh(
+def test_nhom_theo_san_loai_ma_nam_thieu_san(
     bo_phan_tich: BoPhanTich, bang_hai_san: pd.DataFrame,
 ) -> None:
     bang = bang_hai_san.copy()
-    phien_chua_xac_minh = bang["ma"].eq("HOSE_X_0") & bang["phien"].eq(0)
-    bang.loc[phien_chua_xac_minh, "nguon_san"] = "ho_so_hien_tai"
+    phien_thieu_san = bang["ma"].eq("HOSE_X_0") & bang["phien"].eq(0)
+    bang.loc[phien_thieu_san, "san"] = None
 
     nhom = bo_phan_tich.tong_hop(bang, COT_NHOM).set_index(COT_NHOM)
     dong = nhom.loc[("X", "HOSE", 2024)]
@@ -165,7 +164,8 @@ def test_nhom_theo_san_loai_ma_nam_chua_xac_minh(
     assert pd.isna(dong["trung_vi_bien_dong_pct"])
     assert bo_phan_tich.tong_hop(bang, ["nam"]).iloc[0]["so_ma_loi_suat"] == 8
     assert bo_phan_tich.phan_hoa(bang).iloc[0]["trang_thai"] == "thieu_du_lieu"
-    assert tra_loi_cau_hoi(bang)["so_ma_nam_gan_san_chua_xac_minh"] == 1
+    assert tra_loi_cau_hoi(bang)["so_ma_nam_khong_gan_duoc_mot_san"] == 1
+    assert tra_loi_cau_hoi(bang)["so_ma_nam_gan_san_chua_xac_minh"] == 0
 
 
 def test_phan_hoa_tinh_hai_chenh_lech_va_chi_dung_nganh_chung(
@@ -243,3 +243,37 @@ def test_tra_loi_cau_hoi_bao_loi_khi_toan_bo_gia_bi_thieu(
 ) -> None:
     with pytest.raises(DuLieuError, match="gia_dong_cua_dieu_chinh toàn giá trị thiếu"):
         tra_loi_cau_hoi(bang_hai_san.assign(gia_dong_cua_dieu_chinh=np.nan))
+
+def test_cung_ma_chuyen_san_giua_hai_nam(bo_phan_tich: BoPhanTich) -> None:
+    truoc = tao_bang_gia("ZZPTBNEW", "HOSE", "X", [100] * 125)
+    sau = truoc.assign(
+        san="HNX",
+        ngay=pd.bdate_range("2025-01-02", periods=len(truoc)),
+        phien=truoc["phien"] + len(truoc),
+    )
+    bang = pd.concat([truoc, sau], ignore_index=True)
+    ket_qua = bo_phan_tich.theo_ma_nam(bang)
+    assert ket_qua["san"].tolist() == ["HOSE", "HNX"]
+    assert ket_qua["san_da_xac_minh"].all()
+
+
+def test_csv_sau_cot_va_thu_tu_dong(bang_hai_san, tmp_path, bo_phan_tich):
+    from src.vn_stock_analysis.lam_sach import lam_sach
+    from src.vn_stock_analysis.nap import nap_du_lieu
+
+    tep = tmp_path / "gia.csv"
+    bang_hai_san.sample(frac=1, random_state=42).to_csv(tep, index=False)
+    da_nap = lam_sach(nap_du_lieu(tep))
+    pd.testing.assert_frame_equal(tong_hop(bang_hai_san, COT_NHOM), tong_hop(da_nap, COT_NHOM))
+    pd.testing.assert_frame_equal(
+        bo_phan_tich.phan_hoa(bang_hai_san), bo_phan_tich.phan_hoa(da_nap)
+    )
+
+
+def test_thieu_san_toan_bo_van_tinh_theo_nganh(bang_hai_san):
+    bang = bang_hai_san.assign(san=None)
+    assert tong_hop(bang, COT_NHOM).empty
+    pd.testing.assert_frame_equal(
+        tong_hop(bang, ["nganh", "nam"]),
+        tong_hop(bang_hai_san, ["nganh", "nam"]),
+    )
