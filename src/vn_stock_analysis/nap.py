@@ -18,6 +18,21 @@ def _doc_csv(tep: Path) -> pd.DataFrame:
         raise DuLieuError(f"Tệp {tep.name}: {exc}") from exc
 
 
+def _bo_nguon_san_cu(bang: pd.DataFrame) -> pd.DataFrame:
+    """Bỏ cột nguồn cũ khi mọi nhãn sàn đều được khai báo là từ lịch sử."""
+    if "nguon_san" not in bang:
+        return bang
+
+    co_san = bang["san"].astype("string").str.strip().fillna("").ne("")
+    tu_lich_su = bang["nguon_san"].eq("lich_su_niem_yet").fillna(False)
+    if (co_san & ~tu_lich_su).any():
+        raise DuLieuError(
+            "Bảng cũ có nhãn sàn chưa xác minh trong nguon_san. "
+            "Cần nạp lại từ raw hoặc đối chiếu lịch sử niêm yết trước khi bỏ cột nguồn."
+        )
+    return bang.drop(columns="nguon_san")
+
+
 def _ngay_phien(payload: dict, tep: Path) -> pd.DatetimeIndex:
     du_lieu = payload.get("data")
     if payload.get("code") != "SUCCESS" or not isinstance(du_lieu, dict):
@@ -146,7 +161,7 @@ class NguonHoSo(NguonDuLieu):
             thu_muc: Thư mục chứa hai tệp VNDIRECT.
 
         Tra ve:
-            DataFrame gồm ma, san_hien_tai, ngay_niem_yet và nganh.
+            DataFrame gồm ma và nganh.
             Mỗi mã có mặt ở ít nhất một nguồn có một dòng. Trường thiếu giữ giá trị thiếu.
 
         Ngoai le:
@@ -155,10 +170,8 @@ class NguonHoSo(NguonDuLieu):
         """
         tep = thu_muc / self._tep_ho_so
         ho_so = pd.DataFrame(self.doc_json(tep, list))
-        kiem_tra_cot(ho_so, {"code", "floor", "listedDate"})
-        ho_so = ho_so[["code", "floor", "listedDate"]].rename(columns={
-            "code": "ma", "floor": "san_hien_tai", "listedDate": "ngay_niem_yet",
-        })
+        kiem_tra_cot(ho_so, {"code"})
+        ho_so = ho_so[["code"]].rename(columns={"code": "ma"})
         ho_so["ma"] = ho_so["ma"].astype("string").str.strip().str.upper()
         if ho_so["ma"].isna().any() or ho_so["ma"].eq("").any():
             raise DuLieuError(f"Tệp {tep.name}: Có hồ sơ thiếu mã")
@@ -232,19 +245,24 @@ class BoNap:
             duong_dan: Đường dẫn một tệp CSV hoặc thư mục chứa dữ liệu nguồn.
 
         Tra ve:
-            DataFrame đọc từ CSV hoặc bảng giữ các dòng giá và bổ sung ngành,
-            sàn, nguồn sàn và chỉ số phiên khi nạp từ thư mục raw.
+            Bảng giá theo cấu hình có sàn tại ngày giao dịch và chỉ số phiên.
+            Dữ liệu raw giữ nguyên dòng giá chưa xác định được sàn.
 
         Ngoai le:
-            DuLieuError: Tệp không đọc được, thiếu cột, dữ liệu nguồn sai cấu trúc,
-            đường dẫn nguồn sai hoặc lịch sử niêm yết không hợp lệ.
+            DuLieuError: Tệp không đọc được, thiếu cột, nhãn sàn trong CSV sai
+            hợp đồng, đường dẫn nguồn sai hoặc tệp lịch sử thiếu hay không hợp lệ.
             pandas.errors.MergeError: Bảng hồ sơ từ bộ đọc không có mã duy nhất.
         """
+        cot_gia = self._cau_hinh.phan_tich["price_columns"]
         if duong_dan.is_file():
             bang = _doc_csv(duong_dan)
-            cot_bat_buoc = set(self._cau_hinh.phan_tich["price_columns"])
-            kiem_tra_cot(bang, cot_bat_buoc)
-            return bang
+            kiem_tra_cot(bang, set(cot_gia))
+            bang = _bo_nguon_san_cu(bang)
+            san = bang["san"].astype("string")
+            san_hop_le = san.isna() | san.isin(self._cau_hinh.du_lieu["exchanges"])
+            if not san_hop_le.all():
+                raise DuLieuError(f"Tệp {duong_dan.name}: Cột san có nhãn ngoài cấu hình")
+            return bang[cot_gia].assign(san=san)
 
         thu_muc_gia = self._thu_muc_nguon(duong_dan, "raw_stock_dir")
         bang_gia = self._gia.nap(thu_muc_gia)
@@ -257,7 +275,7 @@ class BoNap:
 
         lich_phien = self._lich_phien(bang_da_ghep, duong_dan)
         bang_da_ghep["phien"] = lich_phien.get_indexer(bang_da_ghep["ngay"])
-        return bang_da_ghep.drop(columns=["san_hien_tai", "ngay_niem_yet"])
+        return bang_da_ghep[cot_gia]
 
     def _thu_muc_nguon(self, duong_dan: Path, khoa: str) -> Path:
         raw = self._cau_hinh.duong_dan("raw_dir")
@@ -267,15 +285,12 @@ class BoNap:
         return duong_dan / nguon.relative_to(raw)
 
     def _gan_san(self, df: pd.DataFrame) -> None:
-        ngay_niem_yet = pd.to_datetime(df["ngay_niem_yet"], errors="coerce")
-        da_toi_ngay_niem_yet = df["ngay"].ge(ngay_niem_yet)
-        df["san"] = df["san_hien_tai"].where(da_toi_ngay_niem_yet)
-        df["nguon_san"] = df["san"].notna().map({True: "ho_so_hien_tai", False: pd.NA})
-
-        # Lịch sử niêm yết được ưu tiên khi có khoảng khớp ngày giao dịch.
         tep_lich_su = self._cau_hinh.duong_dan("listing_history")
-        if tep_lich_su.is_file():
-            self._gan_lich_su(df, tep_lich_su)
+        if not tep_lich_su.is_file():
+            raise DuLieuError(f"Thiếu tệp lịch sử niêm yết: {tep_lich_su}")
+
+        df["san"] = pd.Series(pd.NA, index=df.index, dtype="string")
+        self._gan_lich_su(df, tep_lich_su)
 
     def _lich_phien(self, df: pd.DataFrame, duong_dan: Path) -> pd.DatetimeIndex:
         lich = pd.DatetimeIndex(df["ngay"].dropna().unique())
@@ -312,7 +327,7 @@ class BoNap:
             # Mỗi dòng giá chỉ được khớp với một khoảng niêm yết.
             if (da_gan & dong_khop).any():
                 raise DuLieuError(f"{tep.name}: Khoảng niêm yết chồng lấn của {dong.ma}")
-            df.loc[dong_khop, ["san", "nguon_san"]] = [san, "lich_su_niem_yet"]
+            df.loc[dong_khop, "san"] = san
             da_gan = da_gan | dong_khop
 
 
@@ -349,10 +364,11 @@ def nap_du_lieu(duong_dan: str | Path) -> pd.DataFrame:
     """Nạp tệp CSV hoặc thư mục dữ liệu thô theo lược đồ đồ án.
 
     Tham so:
-        duong_dan: Đường dẫn bảng CSV đã ghép hoặc thư mục raw.
+        duong_dan: Đường dẫn bảng CSV có nhãn sàn theo lịch sử hoặc thư mục raw.
 
     Tra ve:
-        DataFrame đầu vào cho bước làm sạch, có cột gia_dong_cua_dieu_chinh.
+        Bảng giá đầu vào cho bước làm sạch. Cột san chứa sàn tại ngày giao dịch
+        hoặc giá trị thiếu khi chưa xác định được sàn.
 
     Ngoai le:
         DuLieuError: Không đọc được cấu hình hoặc tệp nguồn, cấu hình sai,

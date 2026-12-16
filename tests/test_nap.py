@@ -11,6 +11,8 @@ from src.vn_stock_analysis import cau_hinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
 from src.vn_stock_analysis.nap import nap_du_lieu
 
+COT_GIA = ["ma", "ngay", "san", "nganh", "gia_dong_cua_dieu_chinh", "phien"]
+
 
 @pytest.fixture
 def thu_muc_mau(monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -21,15 +23,67 @@ def thu_muc_mau(monkeypatch: pytest.MonkeyPatch) -> Path:
     return duong_dan
 
 
+@pytest.fixture
+def thu_muc_nap_tam(
+    thu_muc_mau: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    thu_muc = tmp_path / "nap"
+    copytree(thu_muc_mau, thu_muc)
+    monkeypatch.setattr(cau_hinh, "THU_MUC_GOC", thu_muc)
+    return thu_muc
+
+
 def test_nap_du_lieu_doc_csv_hop_le(thu_muc_mau: Path) -> None:
     bang = nap_du_lieu(thu_muc_mau / "gia_da_ghep.csv")
 
+    assert bang.columns.tolist() == COT_GIA
     assert bang["ma"].tolist() == ["ACB", "ACB"]
     assert bang["ngay"].tolist() == ["2020-12-01", "2020-12-09"]
     assert bang["san"].tolist() == ["HNX", "HOSE"]
     assert bang["nganh"].tolist() == ["FINANCIALS", "FINANCIALS"]
     assert bang["gia_dong_cua_dieu_chinh"].tolist() == [20.5, 21.0]
     assert bang["phien"].tolist() == [10, 13]
+
+
+def test_nap_du_lieu_bo_cot_nguon_san_cu_khi_nhan_tu_lich_su(
+    thu_muc_mau: Path, tmp_path: Path
+) -> None:
+    bang = pd.read_csv(thu_muc_mau / "gia_da_ghep.csv")
+    bang["san"] = ["HNX", pd.NA]
+    bang["nguon_san"] = ["lich_su_niem_yet", pd.NA]
+    tep = tmp_path / "gia_cu.csv"
+    bang.to_csv(tep, index=False)
+
+    ket_qua = nap_du_lieu(tep)
+
+    assert ket_qua.columns.tolist() == COT_GIA
+    assert ket_qua.loc[0, "san"] == "HNX"
+    assert ket_qua.loc[1, "san"] is pd.NA
+
+
+@pytest.mark.parametrize(
+    "nguon", ["ho_so_hien_tai", "khong_ro", None], ids=["du-phong", "khong-ro", "bo-trong"]
+)
+def test_nap_du_lieu_tu_choi_csv_cu_co_nhan_chua_xac_minh(
+    thu_muc_mau: Path, tmp_path: Path, nguon: str | None
+) -> None:
+    bang = pd.read_csv(thu_muc_mau / "gia_da_ghep.csv").assign(nguon_san=nguon)
+    tep = tmp_path / "gia_cu.csv"
+    bang.to_csv(tep, index=False)
+
+    with pytest.raises(DuLieuError, match="nhãn sàn chưa xác minh"):
+        nap_du_lieu(tep)
+
+
+def test_nap_du_lieu_tu_choi_csv_co_san_ngoai_cau_hinh(
+    thu_muc_mau: Path, tmp_path: Path
+) -> None:
+    bang = pd.read_csv(thu_muc_mau / "gia_da_ghep.csv").assign(san="UPCOM")
+    tep = tmp_path / "gia_ngoai_san.csv"
+    bang.to_csv(tep, index=False)
+
+    with pytest.raises(DuLieuError, match="Cột san có nhãn ngoài cấu hình"):
+        nap_du_lieu(tep)
 
 
 def test_nap_du_lieu_bao_loi_khi_csv_thieu_cot_phien(
@@ -58,10 +112,20 @@ def test_nap_du_lieu_ghep_du_lieu_raw(thu_muc_mau: Path) -> None:
 
     # Lịch sử niêm yết cho biết ACB giao dịch ở sàn nào vào từng ngày.
     assert bang["san"].tolist() == ["HNX", "HOSE"]
-    assert bang["nguon_san"].tolist() == ["lich_su_niem_yet", "lich_su_niem_yet"]
+    assert bang.columns.tolist() == COT_GIA
 
     # Chỉ số có thêm phiên 02/12, nằm giữa hai phiên có giá ACB trong mẫu.
     assert bang["phien"].tolist() == [0, 2]
+
+
+def test_nap_du_lieu_bao_loi_khi_thieu_tep_lich_su(thu_muc_nap_tam: Path) -> None:
+    (thu_muc_nap_tam / "lich_su_niem_yet.csv").unlink()
+
+    with pytest.raises(DuLieuError, match="Thiếu tệp lịch sử niêm yết: .*lich_su_niem_yet.csv"):
+        nap_du_lieu(thu_muc_nap_tam / "raw")
+
+    # CSV đã ghép không phụ thuộc tệp lịch sử của nhóm.
+    assert nap_du_lieu(thu_muc_nap_tam / "gia_da_ghep.csv").columns.tolist() == COT_GIA
 
 
 @pytest.mark.parametrize(
@@ -76,19 +140,12 @@ def test_nap_du_lieu_ghep_du_lieu_raw(thu_muc_mau: Path) -> None:
         pytest.param(False, False, True, id="07-chi-nganh"),
     ],
 )
-def test_nap_du_lieu_giu_nganh_khi_thieu_ho_so(
-    thu_muc_mau: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    co_gia: bool,
-    co_ho_so: bool,
-    co_nganh: bool,
+def test_nap_du_lieu_giu_nganh_va_gia_khi_thieu_lich_su(
+    thu_muc_nap_tam: Path, co_gia: bool, co_ho_so: bool, co_nganh: bool
 ) -> None:
-    thu_muc = tmp_path / "nap"
-    copytree(thu_muc_mau, thu_muc)
-    monkeypatch.setattr(cau_hinh, "THU_MUC_GOC", thu_muc)
+    thu_muc = thu_muc_nap_tam
     raw = thu_muc / "raw"
-    ma = "FPT"
+    ma = "ZZPT02"
 
     # ACB luôn có dữ liệu ở cả ba nguồn để kiểm tra phép ghép theo mã.
     if co_gia:
@@ -127,18 +184,21 @@ def test_nap_du_lieu_giu_nganh_khi_thieu_ho_so(
     )
 
     assert bang.loc[bang["ma"].eq("ACB"), "nganh"].tolist() == ["FINANCIALS", "FINANCIALS"]
+    assert bang.columns.tolist() == COT_GIA
+
+    if co_gia and co_ho_so and co_nganh:
+        # Cả hai mã có hồ sơ và ngành, nên phép so sánh kiểm tra thứ tự ghép thực tế.
+        for tep in (tep_ho_so, tep_nganh):
+            cac_dong = json.loads(tep.read_text(encoding="utf-8"))
+            tep.write_text(json.dumps(cac_dong[::-1]), encoding="utf-8")
+        pd.testing.assert_frame_equal(nap_du_lieu(raw), bang)
     dong_ma = bang.loc[bang["ma"].eq(ma)]
     if not co_gia:
         assert dong_ma.empty
         return
 
     dong = dong_ma.iloc[0]
-    if co_ho_so:
-        assert dong["san"] == "HOSE"
-        assert dong["nguon_san"] == "ho_so_hien_tai"
-    else:
-        assert pd.isna(dong["san"])
-        assert pd.isna(dong["nguon_san"])
+    assert dong["san"] is pd.NA
 
     if co_nganh:
         assert dong["nganh"] == "TECHNOLOGY"
