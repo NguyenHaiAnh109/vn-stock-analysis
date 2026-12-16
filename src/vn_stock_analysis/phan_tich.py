@@ -343,22 +343,25 @@ class BoRuiRo:
         return float(gia_tri)
  
     def tinh_theo_san_xac_minh(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Tính B3 từ các cặp phiên HOSE/HNX đã xác minh theo lịch sử niêm yết.
+        """Tính B3 từ các cặp phiên có sàn đã xác minh và thuộc cấu hình.
 
         Tham so:
-            df: Bảng giá sạch có mã, ngày, ngành, giá đóng cửa điều chỉnh, sàn,
-                nguồn sàn và cột phien chứa số thứ tự trên lịch phiên chung.
+            df: Bảng giá sạch có mã, ngày, ngành, giá đóng cửa điều chỉnh, cột san
+                theo lịch sử niêm yết và cột phien trên lịch phiên chung.
+                Với bảng cũ có nguon_san, chỉ dùng dòng lấy sàn từ lịch sử niêm yết.
         Tra ve:
             Bảng B3 có một dòng mỗi ngành, kèm tỷ trọng bình quân và tỷ lệ đóng góp (%).
         Ngoai le:
-            DuLieuError: Thiếu cột, dữ liệu giá không hợp lệ, không có phiên HOSE/HNX
-                đã xác minh hoặc số phiên đủ mẫu thấp hơn ngưỡng trong cấu hình.
+            DuLieuError: Thiếu cột, dữ liệu giá không hợp lệ, không có dòng thuộc
+                sàn hợp lệ hoặc số phiên đủ mẫu thấp hơn ngưỡng trong cấu hình.
         """
-        kiem_tra_cot(df, COT_RUI_RO | {"san", "nguon_san"})
+        kiem_tra_cot(df, COT_RUI_RO | {"san"})
         san = df["san"].astype("string").str.strip().str.upper()
-        hop_le = san.isin(["HOSE", "HNX"]) & df["nguon_san"].eq("lich_su_niem_yet").fillna(False)
+        hop_le = san.isin(self._cau_hinh.du_lieu["exchanges"])
+        if "nguon_san" in df:
+            hop_le &= df["nguon_san"].eq("lich_su_niem_yet").fillna(False)
         if not hop_le.any():
-            raise DuLieuError("Không có phiên HOSE/HNX đã xác minh để tính B3")
+            raise DuLieuError("Không có phiên thuộc sàn đã xác minh trong cấu hình để tính B3")
 
         return self.tinh(df.loc[hop_le])
 
