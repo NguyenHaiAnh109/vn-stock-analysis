@@ -72,14 +72,21 @@ def test_tinh_tong_dong_gop_bang_100_phan_tram() -> None:
     assert not BoRuiRo.kiem_tra_tong(ket_qua.assign(dong_gop_pct=ket_qua["dong_gop_pct"] + 1))
 
 
-def test_tinh_b3_chi_dung_cap_phien_hose_hnx_da_xac_minh(bang_hai_nganh) -> None:
+@pytest.mark.parametrize("bang_cu", [False, True], ids=["san-theo-lich-su", "co-nguon-san-cu"])
+def test_tinh_b3_chi_dung_cap_phien_hose_hnx_da_xac_minh(bang_hai_nganh, bang_cu: bool) -> None:
     """Kiểm tra B3 loại phiên chưa xác minh, mã UPCOM và khoảng trống trên lịch chung."""
-    gia = bang_hai_nganh.assign(san="HOSE", nguon_san="lich_su_niem_yet")
+    gia = bang_hai_nganh.assign(san="HOSE")
     gia.loc[gia["ma"].eq("B"), "san"] = "HNX"
-    gia.loc[gia["phien"].eq(2), "nguon_san"] = pd.NA
-    ngoai_san = tao_bang_gia("C", "Z", LOI_SUAT_A).assign(san="UPCOM", nguon_san="lich_su_niem_yet")
+    ngoai_san = tao_bang_gia("C", "Z", LOI_SUAT_A).assign(san="UPCOM")
+    bo_phien = gia["phien"].eq(2)
+    if bang_cu:
+        gia["nguon_san"] = "lich_su_niem_yet"
+        gia.loc[bo_phien, "nguon_san"] = "ho_so_hien_tai"
+        ngoai_san["nguon_san"] = "lich_su_niem_yet"
+    else:
+        gia.loc[bo_phien, "san"] = pd.NA
     bo = tao_bo()
-    mong_doi = bo.tinh(gia.loc[gia["phien"].ne(2)])
+    mong_doi = bo.tinh(gia.loc[~bo_phien])
 
     ket_qua = bo.tinh_theo_san_xac_minh(pd.concat([gia, ngoai_san]))
 
@@ -228,7 +235,7 @@ def test_tinh_bao_loi_thieu_cot(bang_hai_nganh: pd.DataFrame) -> None:
 @pytest.mark.parametrize("ten_ham", ["tinh", "tinh_theo_san_xac_minh"])
 def test_tinh_bao_loi_thieu_cot_phien(bang_hai_nganh: pd.DataFrame, ten_ham: str) -> None:
     """Hai đường tính B3 đều yêu cầu số phiên trên lịch chung."""
-    bang = bang_hai_nganh.drop(columns="phien").assign(san="HOSE", nguon_san="lich_su_niem_yet")
+    bang = bang_hai_nganh.drop(columns="phien").assign(san="HOSE")
     with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: phien"):
         getattr(tao_bo(), ten_ham)(bang)
 

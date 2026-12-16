@@ -89,7 +89,6 @@ def bang_gia_tong_hop() -> pd.DataFrame:
                 cac_bang.append(pd.DataFrame({
                     "ma": f"{san}_{nganh}_{i}", "ngay": ngay, "phien": range(len(ngay)),
                     "san": san, "nganh": nganh, "gia_dong_cua_dieu_chinh": gia,
-                    "nguon_san": "lich_su_niem_yet",
                 }))
     return pd.concat(cac_bang, ignore_index=True)
 

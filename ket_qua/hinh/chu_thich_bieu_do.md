@@ -14,6 +14,6 @@ Phân hóa giữa các ngành mạnh hơn trong 4 năm (2016, 2018, 2024 và 202
 
 ## Hình 3. Đóng góp phương sai theo ngành
 
-Danh mục mẫu gồm các cổ phiếu có hai phiên liên tiếp thuộc HOSE hoặc HNX đã xác minh theo lịch sử niêm yết để tính lợi suất. Trong mỗi phiên đủ mẫu, các cổ phiếu có lợi suất hợp lệ có trọng số bằng nhau. Các ngành được xếp theo tỷ lệ đóng góp vào phương sai danh mục.
+Danh mục mẫu có 111 mã tham gia trong 2.499 phiên. Lợi suất của từng mã được tính từ hai phiên liền nhau trên lịch giao dịch chung, với sàn tại mỗi phiên thuộc HOSE hoặc HNX theo lịch sử niêm yết. Trong mỗi phiên đủ mẫu, các cổ phiếu có lợi suất hợp lệ có trọng số bằng nhau. Các ngành được xếp theo tỷ lệ đóng góp vào phương sai danh mục.
 
-Ngành Tài chính (FINANCIALS) đứng đầu, đóng góp 39,45% phương sai với tỷ trọng bình quân 35,24% trong danh mục. Tổng đóng góp là 100,00% và tất cả nhóm ngành đều có đóng góp dương. [Ảnh Hình 3](h3_dong_gop_phuong_sai_nganh.png) · [Bảng B3](../bang/b3_dong_gop_phuong_sai_nganh.csv)
+Ngành Tài chính (FINANCIALS) đứng đầu, đóng góp 39,45% phương sai với tỷ trọng bình quân 35,24% trong danh mục. Ngành Công nghiệp (INDUSTRIALS) đứng thứ hai với 15,98%. Tổng đóng góp của 10 ngành là 100,00% và tất cả đều có đóng góp dương. [Ảnh Hình 3](h3_dong_gop_phuong_sai_nganh.png) · [Bảng B3](../bang/b3_dong_gop_phuong_sai_nganh.csv)
