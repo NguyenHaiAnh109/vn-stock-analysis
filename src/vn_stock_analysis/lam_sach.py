@@ -8,6 +8,7 @@ import pandas as pd
 
 from .cau_hinh import CauHinh
 from .lop_co_so import DuLieuError, kiem_tra_cot
+from .nap import _bo_nguon_san_cu
 
 COT_BAT_BUOC = ("ma", "ngay", "san", "nganh", "gia_dong_cua_dieu_chinh")
 KHOA_PHIEN = ["ma", "ngay"]
@@ -44,7 +45,7 @@ class BoLamSach:
         """Chuẩn hóa bảng giá và loại các dòng có mã, ngày hoặc giá không hợp lệ.
 
         Tham so:
-            df: Bảng giá gốc có cột phien, giữ nguyên sau khi gọi.
+            df: Bảng giá gốc có cột phien và nhãn sàn theo lịch sử, giữ nguyên sau khi gọi.
 
         Tra ve:
             DataFrame mới có khóa mã-ngày duy nhất và thống kê trong attrs.
@@ -54,7 +55,8 @@ class BoLamSach:
         Ngoai le:
             DuLieuError: Thiếu cột, bảng đầu vào rỗng, toàn bộ giá bị thiếu hoặc
             không đổi được sang số, phiên của dòng còn lại không hợp lệ hoặc
-            không nhất quán theo ngày, hay trùng khóa với giá, ngành hoặc sàn mâu thuẫn.
+            không nhất quán theo ngày, trùng khóa có nhãn hoặc giá mâu thuẫn,
+            hay bảng cũ có nhãn sàn chưa được xác minh.
         """
         cot_gia = list(dict.fromkeys(
             (*COT_BAT_BUOC, "phien", *self._cau_hinh.phan_tich["price_columns"])
@@ -63,7 +65,7 @@ class BoLamSach:
         if df.empty:
             raise DuLieuError("Bảng giá rỗng")
 
-        bang = df.copy()
+        bang = _bo_nguon_san_cu(df).copy()
         gia_tri_thieu = int(
             bang[cot_gia].replace(r"^\s*$", pd.NA, regex=True).isna().sum().sum()
         )

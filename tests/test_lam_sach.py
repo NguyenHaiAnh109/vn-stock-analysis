@@ -190,6 +190,35 @@ def bang_co_phien() -> pd.DataFrame:
     })
 
 
+def test_lam_sach_giu_gia_thieu_san_va_bo_nguon_cu(bang_co_phien: pd.DataFrame) -> None:
+    du_lieu = bang_co_phien.iloc[[0, 2]].assign(
+        san=["HOSE", pd.NA], nguon_san=["lich_su_niem_yet", pd.NA]
+    )
+    ban_goc = du_lieu.copy(deep=True)
+
+    ket_qua = lam_sach(du_lieu)
+
+    assert "nguon_san" not in ket_qua
+    assert ket_qua["phien"].tolist() == [10, 13]
+    assert ket_qua["gia_dong_cua_dieu_chinh"].tolist() == [100, 110]
+    assert ket_qua.loc[0, "san"] == "HOSE"
+    assert ket_qua.loc[1, "san"] is pd.NA
+    assert thong_ke_lam_sach(du_lieu, ket_qua) == {
+        "gia_tri_thieu": 1,
+        "ban_ghi_trung": 0,
+        "kieu_sai": 0,
+        "danh_muc_chuan_hoa": 0,
+    }
+    pd.testing.assert_frame_equal(du_lieu, ban_goc)
+
+
+def test_lam_sach_tu_choi_nhan_san_du_phong_cu(bang_co_phien: pd.DataFrame) -> None:
+    du_lieu = bang_co_phien.assign(nguon_san="ho_so_hien_tai")
+
+    with pytest.raises(DuLieuError, match="nhãn sàn chưa xác minh"):
+        lam_sach(du_lieu)
+
+
 def test_lam_sach_thieu_cot_phien(bang_co_phien: pd.DataFrame) -> None:
     with pytest.raises(DuLieuError, match="Thiếu cột bắt buộc: phien"):
         lam_sach(bang_co_phien.drop(columns="phien"))
