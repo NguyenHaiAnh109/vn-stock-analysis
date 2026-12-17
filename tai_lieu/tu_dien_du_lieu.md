@@ -161,3 +161,5 @@ Trong các tệp CSV và JSON kết quả, số thực (`float`) được giữ 
 | `thong_ke_lam_sach.ban_ghi_trung` | `int` | `0` | Số dòng bị trùng cặp khóa `(ma, ngay)` đã được loại bỏ (nếu trùng khóa nhưng mâu thuẫn giá/sàn/ngành thì chương trình báo lỗi ngay). |
 | `thong_ke_lam_sach.kieu_sai` | `int` | `0` | Số ô ở cột `ngay` hoặc `gia_dong_cua_dieu_chinh` có dữ liệu nhưng không thể chuyển sang kiểu ngày/số. |
 | `thong_ke_lam_sach.danh_muc_chuan_hoa` | `int` | `260052` | Số ô thuộc 3 cột `ma`, `san`, `nganh` đã được sửa định dạng chữ (chủ yếu do xóa khoảng trắng thừa cuối tên ngành từ VNDIRECT như `"FINANCIALS "` → `"FINANCIALS"`). |
+
+
