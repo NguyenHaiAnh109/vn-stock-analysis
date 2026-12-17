@@ -163,3 +163,6 @@ Trong các tệp CSV và JSON kết quả, số thực (`float`) được giữ 
 | `thong_ke_lam_sach.danh_muc_chuan_hoa` | `int` | `260052` | Số ô thuộc 3 cột `ma`, `san`, `nganh` đã được sửa định dạng chữ (chủ yếu do xóa khoảng trắng thừa cuối tên ngành từ VNDIRECT như `"FINANCIALS "` → `"FINANCIALS"`). |
 
 
+
+
+
