@@ -8,7 +8,12 @@ import pytest
 
 from src.vn_stock_analysis.cau_hinh import CauHinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
-from src.vn_stock_analysis.phan_tich import BoPhanTich, tong_hop, tra_loi_cau_hoi
+from src.vn_stock_analysis.phan_tich import (
+    BoPhanTich,
+    ranh_phien_theo_nam,
+    tong_hop,
+    tra_loi_cau_hoi,
+)
 
 COT_NHOM = ["nganh", "san", "nam"]
 
@@ -91,6 +96,40 @@ def test_theo_ma_nam_thieu_gia_dau_nam_van_tinh_bien_dong(
     assert dong["so_loi_suat_ngay"] == 120
     assert dong["bien_dong_nam_pct"] == 0
     assert pd.isna(dong["loi_suat_nam_pct"])
+
+
+@pytest.mark.parametrize(
+    "so_phien_cat_dau, so_phien_cat_cuoi, moc_dau, moc_cuoi",
+    [(5, 0, None, 125), (0, 5, 0, None), (2, 2, 2, 123)],
+)
+def test_cua_so_giu_moc_lich_khi_moi_ma_deu_thieu_phien(
+    bang_hai_san: pd.DataFrame,
+    so_phien_cat_dau: int,
+    so_phien_cat_cuoi: int,
+    moc_dau: int | None,
+    moc_cuoi: int | None,
+) -> None:
+    """Kiểm tra giá đầu/cuối và số mã B1 khi bảng giá bị cắt theo lịch chung."""
+    lich = pd.DatetimeIndex(bang_hai_san["ngay"])
+    ranh = ranh_phien_theo_nam(lich)
+    bang_cat = bang_hai_san.loc[
+        bang_hai_san["phien"].between(so_phien_cat_dau, 125 - so_phien_cat_cuoi)
+    ]
+
+    ma_nam = BoPhanTich(CauHinh(), ranh_phien=ranh).theo_ma_nam(bang_cat)
+
+    for cot, moc in [("phien_gia_dau", moc_dau), ("phien_gia_cuoi", moc_cuoi)]:
+        assert (ma_nam[cot].isna() if moc is None else ma_nam[cot].eq(moc)).all()
+    b1 = tong_hop(bang_cat, COT_NHOM, ranh_phien=ranh)
+    assert b1["so_ma_loi_suat"].eq(0 if None in (moc_dau, moc_cuoi) else 2).all()
+    assert b1["so_ma_bien_dong"].eq(2).all()
+
+
+def test_theo_ma_nam_tu_choi_moc_phien_khong_khop(bang_hai_san: pd.DataFrame) -> None:
+    """Từ chối lịch đánh số phiên lệch so với bảng giá."""
+    ranh = ranh_phien_theo_nam(pd.DatetimeIndex(bang_hai_san["ngay"])).add(1)
+    with pytest.raises(DuLieuError, match="ngoài mốc phiên"):
+        BoPhanTich(CauHinh(), ranh_phien=ranh).theo_ma_nam(bang_hai_san)
 
 
 def test_theo_ma_nam_bo_cap_khong_lien_tiep_va_cap_qua_nam(
