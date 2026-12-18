@@ -1,5 +1,6 @@
 """Kiểm thử nhiệm vụ 2 bằng bảng giá nhỏ tạo trong bộ nhớ."""
 
+from inspect import signature
 from math import sqrt
 
 import numpy as np
@@ -10,7 +11,6 @@ from src.vn_stock_analysis.cau_hinh import CauHinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
 from src.vn_stock_analysis.phan_tich import (
     BoPhanTich,
-    ranh_phien_theo_nam,
     tong_hop,
     tra_loi_cau_hoi,
 )
@@ -50,6 +50,12 @@ def bang_hai_san() -> pd.DataFrame:
         for (san, nganh), muc_tang_cac_ma in muc_tang_theo_nhom.items()
         for i, muc_tang in enumerate(muc_tang_cac_ma)
     ], ignore_index=True)
+
+
+def test_ham_cong_khai_dung_chu_ky() -> None:
+    """Kiểm tra số lượng, tên và thứ tự tham số theo đề đồ án."""
+    assert tuple(signature(tong_hop).parameters) == ("df", "theo")
+    assert tuple(signature(tra_loi_cau_hoi).parameters) == ("df",)
 
 
 def test_theo_ma_nam_chon_gia_hop_le_trong_hai_cua_so(bo_phan_tich: BoPhanTich) -> None:
@@ -110,26 +116,57 @@ def test_cua_so_giu_moc_lich_khi_moi_ma_deu_thieu_phien(
     moc_cuoi: int | None,
 ) -> None:
     """Kiểm tra giá đầu/cuối và số mã B1 khi bảng giá bị cắt theo lịch chung."""
-    lich = pd.DatetimeIndex(bang_hai_san["ngay"])
-    ranh = ranh_phien_theo_nam(lich)
+    lich = pd.DatetimeIndex(bang_hai_san["ngay"].unique())
+    bo_phan_tich = BoPhanTich(CauHinh(), lich_phien=lich)
     bang_cat = bang_hai_san.loc[
         bang_hai_san["phien"].between(so_phien_cat_dau, 125 - so_phien_cat_cuoi)
     ]
 
-    ma_nam = BoPhanTich(CauHinh(), ranh_phien=ranh).theo_ma_nam(bang_cat)
+    ma_nam = bo_phan_tich.theo_ma_nam(bang_cat)
 
     for cot, moc in [("phien_gia_dau", moc_dau), ("phien_gia_cuoi", moc_cuoi)]:
         assert (ma_nam[cot].isna() if moc is None else ma_nam[cot].eq(moc)).all()
-    b1 = tong_hop(bang_cat, COT_NHOM, ranh_phien=ranh)
+    b1 = bo_phan_tich.tong_hop(bang_cat, COT_NHOM)
     assert b1["so_ma_loi_suat"].eq(0 if None in (moc_dau, moc_cuoi) else 2).all()
     assert b1["so_ma_bien_dong"].eq(2).all()
 
 
-def test_theo_ma_nam_tu_choi_moc_phien_khong_khop(bang_hai_san: pd.DataFrame) -> None:
-    """Từ chối lịch đánh số phiên lệch so với bảng giá."""
-    ranh = ranh_phien_theo_nam(pd.DatetimeIndex(bang_hai_san["ngay"])).add(1)
-    with pytest.raises(DuLieuError, match="ngoài mốc phiên"):
-        BoPhanTich(CauHinh(), ranh_phien=ranh).theo_ma_nam(bang_hai_san)
+def test_theo_ma_nam_tu_choi_so_phien_sai_du_nam_trong_ranh() -> None:
+    """Từ chối số phiên sai ngày dù vẫn tăng dần và nằm trong ranh năm."""
+    bang = tao_bang_gia("AAA", "HOSE", "X", [100, 105, 110, 115])
+    lich = pd.DatetimeIndex(bang["ngay"])
+    bang_sai = bang.drop(index=1)
+    bang_sai.loc[2, "phien"] = 1
+
+    with pytest.raises(DuLieuError, match="Cột phien không khớp lịch phiên tại ngày 2024-01-04"):
+        BoPhanTich(CauHinh(), lich_phien=lich).theo_ma_nam(bang_sai)
+
+
+def test_theo_ma_nam_tu_choi_ngay_vang_trong_lich() -> None:
+    """Từ chối ngày có trong bảng giá nhưng vắng trong lịch được cung cấp."""
+    bang = tao_bang_gia("AAA", "HOSE", "X", [100, 105, 110, 115])
+    lich = pd.DatetimeIndex(bang["ngay"]).delete(1)
+
+    with pytest.raises(DuLieuError, match="Ngày 2024-01-03 không có trong lịch phiên"):
+        BoPhanTich(CauHinh(), lich_phien=lich).theo_ma_nam(bang)
+
+
+@pytest.mark.parametrize(
+    "lich",
+    [
+        pd.DatetimeIndex([]),
+        pd.DatetimeIndex(["2024-01-02", None]),
+        pd.DatetimeIndex(["2024-01-02", "2024-01-02"]),
+        pd.DatetimeIndex(["2024-01-03", "2024-01-02"]),
+        pd.DatetimeIndex(["2024-01-02 09:00"]),
+        pd.DatetimeIndex(["2024-01-02"], tz="UTC"),
+    ],
+    ids=["rong", "thieu-ngay", "trung-ngay", "nguoc-thu-tu", "co-gio", "co-mui-gio"],
+)
+def test_bo_phan_tich_tu_choi_lich_phien_khong_hop_le(lich: pd.DatetimeIndex) -> None:
+    """Từ chối lịch không dùng được để đánh số phiên nhất quán."""
+    with pytest.raises(DuLieuError, match="Lịch phiên phải là DatetimeIndex"):
+        BoPhanTich(CauHinh(), lich_phien=lich)
 
 
 def test_theo_ma_nam_bo_cap_khong_lien_tiep_va_cap_qua_nam(
