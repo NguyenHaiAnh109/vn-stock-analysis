@@ -33,18 +33,32 @@ def ranh_phien_theo_nam(lich_phien: pd.DatetimeIndex) -> pd.DataFrame:
 class BoPhanTich:
     """Tính các chỉ tiêu của nhiệm vụ 2 từ bảng giá theo phiên đã làm sạch."""
 
-    def __init__(self, cau_hinh: CauHinh, *, ranh_phien: pd.DataFrame | None = None) -> None:
-        """Đọc các ngưỡng tính toán từ mục analysis.
+    def __init__(self, cau_hinh: CauHinh, *, lich_phien: pd.DatetimeIndex | None = None) -> None:
+        """Đọc các ngưỡng tính toán và nhận lịch dùng để đánh số phiên.
 
         Tham so:
             cau_hinh: Cấu hình của đồ án.
-            ranh_phien: Mốc đầu và cuối từng năm từ ranh_phien_theo_nam.
+            lich_phien: Lịch chung đầy đủ đã dùng để gán cột phien. Các ngày
+                là duy nhất, tăng dần, không có giờ hoặc múi giờ, đánh số từ 0.
                 Cần truyền khi bảng giá có thể thiếu phiên ở đầu hoặc cuối năm.
         Ngoai le:
-            DuLieuError: Khi ngưỡng thiếu, sai kiểu hoặc không đạt giá trị tối thiểu.
+            DuLieuError: Khi lịch hoặc các ngưỡng tính toán không hợp lệ.
         """
+        if lich_phien is not None and (
+            not isinstance(lich_phien, pd.DatetimeIndex)
+            or lich_phien.empty
+            or lich_phien.hasnans
+            or not lich_phien.is_unique
+            or not lich_phien.is_monotonic_increasing
+            or lich_phien.tz is not None
+            or not lich_phien.equals(lich_phien.normalize())
+        ):
+            raise DuLieuError(
+                "Lịch phiên phải là DatetimeIndex không rỗng gồm các ngày duy nhất, "
+                "tăng dần, không thiếu và không có giờ hoặc múi giờ"
+            )
         self._cau_hinh = cau_hinh
-        self._ranh_phien = ranh_phien.copy() if ranh_phien is not None else None
+        self._lich_phien = lich_phien.copy(deep=True) if lich_phien is not None else None
         self._cua_so = self._so_nguyen("annual_endpoint_window", 1)
         self._so_loi_suat = self._so_nguyen("minimum_daily_returns", 2)
         self._so_ma = self._so_nguyen("minimum_symbols_per_cell", 1)
@@ -62,12 +76,13 @@ class BoPhanTich:
 
         Tham so:
             df: Bảng giá có cột phien đánh số theo lịch chung. Khi không truyền
-                ranh_phien, bảng giá phải còn các mốc đầu và cuối của từng năm.
+                lich_phien, bảng giá phải còn các mốc đầu và cuối của từng năm.
         Tra ve:
             Một dòng mỗi mã-năm. Chỉ tiêu ở đơn vị phần trăm, kèm số lợi suất
             ngày hợp lệ, nhãn sàn và cờ xác minh theo lịch sử niêm yết.
         Ngoai le:
-            DuLieuError: Bảng rỗng, thiếu cột, khóa không hợp lệ hoặc toàn bộ giá sai.
+            DuLieuError: Bảng rỗng, thiếu cột, khóa không hợp lệ, phiên không khớp lịch
+                hoặc toàn bộ giá sai.
         """
         bang = self._chuan_bi(df)
         nhom = bang.groupby(KHOA_MA_NAM, sort=True)
@@ -117,28 +132,24 @@ class BoPhanTich:
         ]]
 
     def _moc_phien_nam(self, bang: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-        """Tra mốc phiên đầu và cuối của năm cho từng dòng giá.
-
-        Ngoai le:
-            DuLieuError: Bảng mốc thiếu năm, có mốc sai kiểu hoặc có phiên
-                trong bảng giá nằm ngoài hai mốc của năm tương ứng.
-        """
-        if self._ranh_phien is None:
+        """Tra mốc đầu cuối năm và kiểm tra ngày, số phiên theo lịch chung."""
+        if self._lich_phien is None:
             phien_theo_nam = bang.groupby("nam")["phien"]
             return phien_theo_nam.transform("min"), phien_theo_nam.transform("max")
 
-        kiem_tra_cot(self._ranh_phien, {"phien_dau", "phien_cuoi"})
-        if not self._ranh_phien.index.is_unique:
-            raise DuLieuError("Mỗi năm chỉ được có một cặp mốc phiên")
-        ranh = self._ranh_phien.reindex(bang["nam"].unique())[["phien_dau", "phien_cuoi"]]
-        ranh = ranh.apply(pd.to_numeric, errors="coerce")
-        if not (np.isfinite(ranh) & ranh.ge(0) & ranh.mod(1).eq(0)).fillna(False).all().all():
-            raise DuLieuError("Mỗi năm trong bảng giá cần có hai mốc phiên nguyên không âm")
-        dau_nam = bang["nam"].map(ranh["phien_dau"])
-        cuoi_nam = bang["nam"].map(ranh["phien_cuoi"])
-        if not bang["phien"].between(dau_nam, cuoi_nam).all():
-            raise DuLieuError("Cột phien có giá trị nằm ngoài mốc phiên của năm tương ứng")
-        return dau_nam, cuoi_nam
+        phien_theo_lich = self._lich_phien.get_indexer(bang["ngay"])
+        thieu_ngay = phien_theo_lich == -1
+        if thieu_ngay.any():
+            ngay = bang.loc[thieu_ngay, "ngay"].iloc[0]
+            raise DuLieuError(f"Ngày {ngay:%Y-%m-%d} không có trong lịch phiên")
+
+        sai_phien = bang["phien"].ne(phien_theo_lich)
+        if sai_phien.any():
+            ngay = bang.loc[sai_phien, "ngay"].iloc[0]
+            raise DuLieuError(f"Cột phien không khớp lịch phiên tại ngày {ngay:%Y-%m-%d}")
+
+        ranh = ranh_phien_theo_nam(self._lich_phien)
+        return bang["nam"].map(ranh["phien_dau"]), bang["nam"].map(ranh["phien_cuoi"])
 
     def _chuan_bi(self, df: pd.DataFrame) -> pd.DataFrame:
         """Kiểm tra và chuẩn hóa bảng giá trước khi tính.
@@ -309,37 +320,31 @@ class BoPhanTich:
         return ket_qua
 
 
-def tong_hop(
-    df: pd.DataFrame, theo: list[str], *, ranh_phien: pd.DataFrame | None = None,
-) -> pd.DataFrame:
+def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
     """Tổng hợp lợi suất và biến động theo những cột được chỉ định.
 
     Tham so:
         df: Bảng giá theo phiên đã làm sạch.
         theo: Danh sách cột nhóm lấy từ ma, nganh, san, nam.
-        ranh_phien: Mốc đầu và cuối năm từ lịch đầy đủ nếu bảng giá bị cắt phiên.
     Tra ve:
         Trung vị và số mã hợp lệ cho mỗi chỉ tiêu của từng nhóm.
     Ngoai le:
         DuLieuError: Khi lược đồ, dữ liệu hoặc cấu hình không hợp lệ.
     """
-    return BoPhanTich(CauHinh(), ranh_phien=ranh_phien).tong_hop(df, theo)
+    return BoPhanTich(CauHinh()).tong_hop(df, theo)
 
 
-def tra_loi_cau_hoi(
-    df: pd.DataFrame, *, ranh_phien: pd.DataFrame | None = None,
-) -> dict[str, object]:
+def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
     """Tóm tắt kết quả của hai vế phân tích thuộc nhiệm vụ 2.
 
     Tham so:
         df: Bảng giá theo phiên đã làm sạch.
-        ranh_phien: Mốc đầu và cuối năm từ lịch đầy đủ nếu bảng giá bị cắt phiên.
     Tra ve:
         Số liệu tóm tắt có thể ghi trực tiếp vào JSON.
     Ngoai le:
         DuLieuError: Khi lược đồ, dữ liệu hoặc cấu hình không hợp lệ.
     """
-    return BoPhanTich(CauHinh(), ranh_phien=ranh_phien).tra_loi_cau_hoi(df)
+    return BoPhanTich(CauHinh()).tra_loi_cau_hoi(df)
 
 ################quanghungcode tiep nha
 NHAN_CHUA_PHAN_NGANH = "UNCLASSIFIED"
