@@ -3,9 +3,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib import rcParams
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from .cau_hinh import CauHinh
@@ -31,20 +32,20 @@ def _chuan_bi_duong_dan(duong_dan: str | Path) -> Path:
     return p
 
 
-def _cau_hinh_font() -> None:
-    """Đặt font hỗ trợ tiếng Việt và cấu hình hiển thị dấu âm cho Matplotlib."""
-    plt.rcParams["axes.unicode_minus"] = False
-    plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "sans-serif"]
+def _tao_hinh(kich_thuoc: tuple[float, float]) -> Figure:
+    """Tạo hình PNG với font tiếng Việt và bộ vẽ không cần giao diện."""
+    rcParams["axes.unicode_minus"] = False
+    rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "sans-serif"]
+    fig = Figure(figsize=kich_thuoc)
+    FigureCanvasAgg(fig)
+    return fig
 
 
 def _luu_hinh(fig: Figure, duong_dan: str | Path, dpi: int) -> Path:
-    """Lưu hình theo DPI yêu cầu, trả về đường dẫn và luôn đóng hình sau khi lưu."""
-    try:
-        out = _chuan_bi_duong_dan(duong_dan)
-        fig.savefig(out, dpi=dpi, bbox_inches="tight")
-        return out
-    finally:
-        plt.close(fig)
+    """Lưu hình theo DPI yêu cầu và trả về đường dẫn."""
+    out = _chuan_bi_duong_dan(duong_dan)
+    fig.savefig(out, dpi=dpi, bbox_inches="tight")
+    return out
 
 
 def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 200) -> Path:
@@ -87,9 +88,9 @@ def ve_hinh_1_nganh_san(b1: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 2
     ls_pivot = ls_pivot.reindex(thu_tu)
     bd_pivot = bd_pivot.reindex(thu_tu)
 
-    _cau_hinh_font()
     chieu_cao = max(5.5, 0.55 * len(thu_tu) + 1.8)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, chieu_cao), sharey=True)
+    fig = _tao_hinh((14, chieu_cao))
+    ax1, ax2 = fig.subplots(1, 2, sharey=True)
     y = np.arange(len(thu_tu))
     h = 0.36
 
@@ -191,8 +192,8 @@ def ve_hinh_2_phan_hoa(b2: pd.DataFrame, duong_dan: str | Path, *, dpi: int = 20
         dtype=float, na_value=np.nan,
     )
 
-    _cau_hinh_font()
-    fig, ax = plt.subplots(figsize=(11.5, 5.8))
+    fig = _tao_hinh((11.5, 5.8))
+    ax = fig.subplots()
     x = np.arange(len(nam))
     w = 0.36
 
@@ -270,8 +271,8 @@ def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path, *, dpi: i
                     "Phương sai danh mục dương nhưng không vượt ngưỡng cấu hình.\n"
                     "Đóng góp theo ngành không xác định."
                 )
-        _cau_hinh_font()
-        fig, ax = plt.subplots(figsize=(11.5, 5.2))
+        fig = _tao_hinh((11.5, 5.2))
+        ax = fig.subplots()
         ax.set_title(
             "Hình 3: Đóng góp phương sai theo ngành", fontsize=12.5, fontweight="bold", pad=14,
         )
@@ -284,8 +285,8 @@ def ve_hinh_3_dong_gop_rui_ro(b3: pd.DataFrame, duong_dan: str | Path, *, dpi: i
     dong_gop = du_lieu["dong_gop_pct"].to_numpy(dtype=float)
     ty_trong = du_lieu["ty_trong_binh_quan_pct"].to_numpy(dtype=float)
 
-    _cau_hinh_font()
-    fig, ax = plt.subplots(figsize=(11.5, max(5.2, 0.52 * len(nganh) + 1.6)))
+    fig = _tao_hinh((11.5, max(5.2, 0.52 * len(nganh) + 1.6)))
+    ax = fig.subplots()
     y = np.arange(len(nganh))
 
     mau_cot = []
@@ -400,23 +401,28 @@ class BoBieuDo:
         """
         self._cau_hinh = cau_hinh
 
-    def ve(self, df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
+    def ve(
+        self, df: pd.DataFrame, thu_muc_ra: str | Path, *,
+        lich_phien: pd.DatetimeIndex | None = None,
+    ) -> list[Path]:
         """Vẽ ba biểu đồ từ dữ liệu theo sàn đã xác minh.
 
         Tham so:
             df: Bảng giá theo phiên đã làm sạch.
             thu_muc_ra: Thư mục chứa các PNG.
+            lich_phien: Lịch đầy đủ đã dùng để gán cột phien. Cần truyền cùng lịch
+                với B1 và B2 khi bảng giá có thể thiếu phiên ở đầu hoặc cuối năm.
         Tra ve:
             Đường dẫn PNG theo thứ tự Hình 1 đến Hình 3.
         Ngoai le:
-            DuLieuError: Cấu hình DPI không hợp lệ, dữ liệu thiếu, sai lược đồ hoặc chưa đủ mẫu.
+            DuLieuError: Lịch hoặc cấu hình DPI không hợp lệ, hoặc dữ liệu không đủ để vẽ.
             OSError: Không thể tạo thư mục hoặc ghi tệp ảnh.
         """
         dpi = self._cau_hinh.phan_tich.get("figure_dpi", 200)
         if type(dpi) is not int or dpi < 150:
             raise DuLieuError("analysis.figure_dpi phải là số nguyên từ 150 trở lên")
 
-        phan_tich = BoPhanTich(self._cau_hinh)
+        phan_tich = BoPhanTich(self._cau_hinh, lich_phien=lich_phien)
         b1 = phan_tich.tong_hop(df, KHOA_NGANH_SAN_NAM)
         b2 = phan_tich.phan_hoa(df)
         b3 = BoRuiRo(self._cau_hinh).tinh_theo_san_xac_minh(df)
@@ -427,7 +433,8 @@ def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
     """Vẽ ba hình từ bảng giá sạch.
 
     Tham so:
-        df: Bảng giá theo phiên đã làm sạch.
+        df: Bảng giá đã làm sạch còn đủ các mốc phiên đầu và cuối năm.
+            Với mẫu cắt phiên, dùng BoBieuDo.ve kèm lịch hoặc vẽ từ ba bảng đã tính.
         thu_muc_ra: Thư mục chứa các PNG.
     Tra ve:
         Đường dẫn PNG theo thứ tự Hình 1 đến Hình 3.

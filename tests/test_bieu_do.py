@@ -17,6 +17,7 @@ from src.vn_stock_analysis.bieu_do import (
 )
 from src.vn_stock_analysis.cau_hinh import CauHinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
+from src.vn_stock_analysis.phan_tich import KHOA_NGANH_SAN_NAM, BoPhanTich
 
 TEN_TEP = [
     "h1_loi_suat_bien_dong_nganh_san.png",
@@ -142,6 +143,36 @@ def test_ve_bieu_do_chay_lai_cho_cung_ten_tep_va_kich_thuoc(
 
     assert [p.name for p in lan_mot] == [p.name for p in lan_hai]
     assert [doc_png(p)[:2] for p in lan_mot] == [doc_png(p)[:2] for p in lan_hai]
+
+
+@pytest.mark.parametrize("cat_dau_nam", [True, False])
+def test_ve_bieu_do_dung_lich_goc_khi_bang_gia_bi_cat(
+    tmp_path, monkeypatch, bang_gia_tong_hop: pd.DataFrame, cat_dau_nam: bool,
+) -> None:
+    """Bảng đưa vào Hình 1 và Hình 2 dùng đúng lịch gốc khi mẫu mất phiên biên."""
+    lich = pd.DatetimeIndex(bang_gia_tong_hop["ngay"].unique()).sort_values()
+    phien_bi_cat = lich[:5] if cat_dau_nam else lich[-5:]
+    bang_cat = bang_gia_tong_hop.loc[~bang_gia_tong_hop["ngay"].isin(phien_bi_cat)]
+
+    cau_hinh = CauHinh()
+    bo_phan_tich = BoPhanTich(cau_hinh, lich_phien=lich)
+    b1_mong_doi = bo_phan_tich.tong_hop(bang_cat, KHOA_NGANH_SAN_NAM)
+    b2_mong_doi = bo_phan_tich.phan_hoa(bang_cat)
+    assert b1_mong_doi["trung_vi_loi_suat_pct"].isna().all()
+    assert b1_mong_doi["trung_vi_bien_dong_pct"].notna().all()
+
+    cac_bang_da_ve = []
+
+    def ghi_nhan(b1, b2, b3, thu_muc_ra, *, dpi):
+        cac_bang_da_ve.append((b1, b2))
+        return {"hinh_1": thu_muc_ra / TEN_TEP[0]}
+
+    monkeypatch.setattr("src.vn_stock_analysis.bieu_do.ve_tat_ca_bieu_do", ghi_nhan)
+    BoBieuDo(cau_hinh).ve(bang_cat, tmp_path, lich_phien=lich)
+
+    [(b1_thuc_te, b2_thuc_te)] = cac_bang_da_ve
+    pd.testing.assert_frame_equal(b1_thuc_te, b1_mong_doi)
+    pd.testing.assert_frame_equal(b2_thuc_te, b2_mong_doi)
 
 
 def test_ve_bieu_do_bao_loi_bang_rong_va_khong_tao_thu_muc(
