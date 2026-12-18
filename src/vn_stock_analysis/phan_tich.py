@@ -426,10 +426,10 @@ class BoRuiRo:
             df: Bảng giá sạch bắt buộc có ma, ngay, nganh, gia_dong_cua_dieu_chinh
                 và phien. Giữ nguyên số phiên của lịch chung khi lọc dữ liệu.
         Tra ve:
-            Một dòng mỗi ngành, đơn vị phần trăm, xếp giảm dần theo đóng góp. Đóng góp
-            âm được giữ nguyên. Khi phương sai không vượt ngưỡng cấu hình, tỷ lệ đóng
-            góp để trống và trạng thái là phuong_sai_bang_0. Số phiên và phương sai
-            nằm trong attrs.
+            Một dòng mỗi ngành có mã tham gia danh mục, xếp giảm dần theo tỷ lệ
+            đóng góp (%). Đóng góp âm được giữ nguyên. Tỷ lệ để trống khi phương sai
+            bằng 0 hoặc dương nhưng không vượt ngưỡng cấu hình, với trạng thái
+            tương ứng. Số phiên và phương sai nằm trong attrs.
         Ngoai le:
             DuLieuError: Bảng rỗng, thiếu cột, khóa hoặc số phiên không hợp lệ, toàn bộ
                 giá sai, dữ liệu chưa đủ mẫu hoặc tổng đóng góp lệch khỏi 100%.
@@ -449,6 +449,11 @@ class BoRuiRo:
         so_phien_thieu_ma = int((so_ma_phien.gt(0) & ~dung).sum())
         loi_suat, co_gia, so_ma_phien = loi_suat.loc[dung], co_gia.loc[dung], so_ma_phien[dung]
  
+        ma_tham_gia = co_gia.any(axis=0)
+        nganh = nganh[ma_tham_gia.to_numpy()]
+        loi_suat = loi_suat.loc[:, ma_tham_gia]
+        co_gia = co_gia.loc[:, ma_tham_gia]
+
         phan_nganh = loi_suat.fillna(0.0).T.groupby(nganh).sum().T.div(so_ma_phien, axis=0)
         trong_so = co_gia.T.groupby(nganh).sum().T.div(so_ma_phien, axis=0)
         loi_suat_dm = phan_nganh.sum(axis=1)
@@ -459,14 +464,18 @@ class BoRuiRo:
             "ty_trong_binh_quan_pct": trong_so.mean().mul(100),
         })
         hop_le = phuong_sai > self._dung_sai
+        trang_thai = "hop_le"
         if hop_le:
             hiep = phan_nganh.apply(lambda cot: cot.cov(loi_suat_dm))
             ket_qua["dong_gop_pct"] = hiep.div(phuong_sai).mul(100)
         else:
             ket_qua["dong_gop_pct"] = np.nan
+            trang_thai = (
+                "phuong_sai_bang_0" if phuong_sai == 0 else "phuong_sai_khong_vuot_nguong"
+            )
         ket_qua["hang"] = ket_qua["dong_gop_pct"].rank(ascending=False, method="min")
         ket_qua["hang"] = ket_qua["hang"].astype("Int64")
-        ket_qua["trang_thai"] = "hop_le" if hop_le else "phuong_sai_bang_0"
+        ket_qua["trang_thai"] = trang_thai
         ket_qua = ket_qua.rename_axis("nganh").reset_index()
         ket_qua = ket_qua.sort_values(
             ["dong_gop_pct", "nganh"], ascending=[False, True], na_position="last"
@@ -477,7 +486,7 @@ class BoRuiRo:
         ket_qua.attrs.update({
             "so_phien": int(len(loi_suat)),
             "so_phien_bi_loai_thieu_ma": so_phien_thieu_ma,
-            "so_ma_danh_muc": int(co_gia.any(axis=0).sum()),
+            "so_ma_danh_muc": int(ma_tham_gia.sum()),
             "phuong_sai_danh_muc": phuong_sai,
         })
         return ket_qua
@@ -556,16 +565,24 @@ class BoRuiRo:
             bang: Kết quả của tinh.
         Tra ve:
             Câu kết luận nêu ngành đứng đầu, tỷ lệ đóng góp, tỷ trọng bình quân và
-            các ngành đóng góp âm nếu có. Nếu mọi tỷ lệ đều thiếu, trả về thông báo
-            phương sai danh mục bằng 0.
+            các ngành đóng góp âm nếu có. Nếu mọi tỷ lệ đều thiếu, giải thích
+            vì sao đóng góp không xác định.
         Ngoai le:
             KeyError: Bảng thiếu cột cần dùng để viết kết luận.
         """
         if bang["dong_gop_pct"].isna().all():
-            return (
-                "Không kết luận được: phương sai của danh mục mẫu bằng 0 "
-                "nên đóng góp của các ngành không xác định."
-            )
+            phuong_sai = bang.attrs.get("phuong_sai_danh_muc")
+            if phuong_sai == 0:
+                return (
+                    "Không kết luận được: phương sai của danh mục mẫu bằng 0 "
+                    "nên đóng góp của các ngành không xác định."
+                )
+            if phuong_sai is not None:
+                return (
+                    "Không kết luận được: phương sai của danh mục mẫu dương nhưng không vượt "
+                    "ngưỡng cấu hình nên đóng góp của các ngành không xác định."
+                )
+            return "Không kết luận được: tỷ lệ đóng góp của các ngành không xác định."
         dau = bang.loc[bang["dong_gop_pct"].idxmax()]
         cau = (
             f"Ngành {dau['nganh']} đứng đầu, đóng góp {dau['dong_gop_pct']:.1f}% phương sai "
@@ -584,16 +601,18 @@ class BoRuiRo:
         Tham so:
             bang: Kết quả của tinh.
         Tra ve:
-            Từ điển chứa số phiên, số mã, tổng đóng góp và số ngành đóng góp âm.
+            Từ điển chứa số phiên, số mã, tổng đóng góp (None nếu chưa xác định)
+            và số ngành đóng góp âm.
             Các số liệu về ngành đứng đầu có mặt khi bảng có tỷ lệ đóng góp hợp lệ.
         Ngoai le:
             KeyError: Bảng thiếu cột hoặc thuộc tính cần để lập tóm tắt.
         """
+        tong_dong_gop = bang["dong_gop_pct"].sum(skipna=False)
         ket_qua: dict[str, object] = {
             "so_phien_danh_muc": int(bang.attrs["so_phien"]),
             "so_ma_danh_muc": int(bang.attrs["so_ma_danh_muc"]),
             "so_nganh_dong_gop_am": int(bang["dong_gop_pct"].lt(0).sum()),
-            "tong_dong_gop_pct": float(bang["dong_gop_pct"].sum(skipna=False)),
+            "tong_dong_gop_pct": float(tong_dong_gop) if pd.notna(tong_dong_gop) else None,
         }
         if bang["dong_gop_pct"].notna().any():
             dau = bang.loc[bang["dong_gop_pct"].idxmax()]

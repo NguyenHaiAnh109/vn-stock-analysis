@@ -1,5 +1,7 @@
 """Kiểm thử đóng góp phương sai theo ngành bằng bảng giá nhỏ tạo trong bộ nhớ."""
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -141,20 +143,43 @@ def test_tinh_chi_dung_phien_du_so_ma_toi_thieu_cho_moi_nganh() -> None:
     assert ket_qua.loc["Y", "ty_trong_binh_quan_pct"] == pytest.approx(100 / 3)
 
 
-def test_tinh_phuong_sai_bang_khong_khong_chia_cho_khong() -> None:
-    """Kiểm tra trạng thái và kết luận khi phương sai danh mục bằng 0."""
+def test_tinh_bo_nganh_khong_co_ma_trong_phien_du_dieu_kien() -> None:
+    """Ngành chỉ có lợi suất trong phiên bị loại sẽ không có mặt trong B3."""
     bang = pd.concat([
-        tao_bang_gia("A", "X", [0.02, -0.02, 0.02, -0.02]),
-        tao_bang_gia("B", "Y", [-0.02, 0.02, -0.02, 0.02]),
+        tao_bang_gia("A", "X", LOI_SUAT_A),
+        tao_bang_gia("B", "Y", LOI_SUAT_B),
+        tao_bang_gia("C", "Z", [0.01], phien_dau=4),
+    ], ignore_index=True)
+
+    bo = tao_bo(so_phien=4)
+    ket_qua = bo.tinh(bang)
+
+    assert set(ket_qua["nganh"]) == {"X", "Y"}
+    assert ket_qua.attrs["so_phien_bi_loai_thieu_ma"] == 1
+    assert ket_qua.attrs["so_ma_danh_muc"] == 2
+    assert bo.kiem_tra_tong(ket_qua)
+
+
+@pytest.mark.parametrize(("bien_do", "trang_thai", "dien_giai"), [
+    (0.0, "phuong_sai_bang_0", "bằng 0"),
+    (1e-7, "phuong_sai_khong_vuot_nguong", "không vượt ngưỡng"),
+])
+def test_tinh_phuong_sai_khong_vuot_nguong(bien_do, trang_thai, dien_giai) -> None:
+    """Phân biệt hai trạng thái và ghi tóm tắt thành JSON chuẩn."""
+    bang = pd.concat([
+        tao_bang_gia("A", "X", [bien_do, -bien_do, bien_do, -bien_do]),
+        tao_bang_gia("B", "Y", [0.0] * 4),
     ], ignore_index=True)
 
     ket_qua = tao_bo(so_phien=4).tinh(bang)
 
     assert ket_qua["dong_gop_pct"].isna().all()
-    assert ket_qua["trang_thai"].eq("phuong_sai_bang_0").all()
+    assert ket_qua["trang_thai"].eq(trang_thai).all()
     assert not BoRuiRo.kiem_tra_tong(ket_qua)
-    assert "Không kết luận được" in BoRuiRo.ket_luan(ket_qua)
-    assert "nganh_dong_gop_cao_nhat" not in BoRuiRo.tom_tat(ket_qua)
+    assert dien_giai in BoRuiRo.ket_luan(ket_qua)
+    tom_tat = json.loads(json.dumps(BoRuiRo.tom_tat(ket_qua), allow_nan=False))
+    assert tom_tat["tong_dong_gop_pct"] is None
+    assert "nganh_dong_gop_cao_nhat" not in tom_tat
 
 
 def test_tinh_bo_cap_loi_suat_khong_lien_tiep(bang_hai_nganh: pd.DataFrame) -> None:

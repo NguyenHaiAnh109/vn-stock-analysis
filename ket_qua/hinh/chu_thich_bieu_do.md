@@ -4,6 +4,8 @@
 
 Khung trái thể hiện lợi suất năm, khung phải thể hiện độ biến động năm, đều tính bằng phần trăm. Mỗi thanh ngang là trung vị qua các năm có số liệu của chỉ tiêu tương ứng cho một nhóm ngành–sàn.
 
+Hai sàn có thể dùng các tập năm khác nhau. Với ngành Dầu khí (OIL & GAS), lợi suất dùng 8 năm trên HOSE và 10 năm trên HNX, còn độ biến động dùng lần lượt 9 và 10 năm.
+
 Trong nhóm Hàng tiêu dùng (CONSUMER GOODS), lợi suất trung vị qua các năm là 37,5% trên HNX và 8,4% trên HOSE. Độ biến động trung vị tương ứng là 38,2% và 33,5%. [Ảnh Hình 1](h1_loi_suat_bien_dong_nganh_san.png) · [Bảng B1](../bang/b1_nganh_san_nam.csv)
 
 ## Hình 2. Mức phân hóa biến động qua các năm
