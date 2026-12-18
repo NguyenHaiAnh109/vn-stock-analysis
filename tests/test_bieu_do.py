@@ -8,12 +8,14 @@ import pytest
 from matplotlib.figure import Figure
 
 from src.vn_stock_analysis.bieu_do import (
+    BoBieuDo,
     ve_bieu_do,
     ve_hinh_1_nganh_san,
     ve_hinh_2_phan_hoa,
     ve_hinh_3_dong_gop_rui_ro,
     ve_tat_ca_bieu_do,
 )
+from src.vn_stock_analysis.cau_hinh import CauHinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
 
 TEN_TEP = [
@@ -93,22 +95,40 @@ def bang_gia_tong_hop() -> pd.DataFrame:
     return pd.concat(cac_bang, ignore_index=True)
 
 
+@pytest.mark.parametrize("dpi_cau_hinh", [None, 240])
 def test_ve_bieu_do_ghi_ba_png_dung_thu_muc_va_dung_dpi(
-    tmp_path, bang_gia_tong_hop: pd.DataFrame,
+    tmp_path, monkeypatch, bang_gia_tong_hop: pd.DataFrame, dpi_cau_hinh,
 ) -> None:
-    """Kiểm tra ba PNG được ghi đúng thư mục ở 200 dpi và bảng đầu vào giữ nguyên."""
+    """Kiểm tra nơi ghi, DPI theo cấu hình và bảo toàn bảng đầu vào."""
     truoc = bang_gia_tong_hop.copy(deep=True)
-    ra = tmp_path / "hinh"
+    ra = tmp_path / "ket_qua" / "hinh"
+    ghi_anh = Figure.savefig
+    vi_tri_anh_tam = []
 
-    duong_dan = ve_bieu_do(bang_gia_tong_hop, ra)
+    def theo_doi_ghi_anh(fig, duong_dan, *args, **kwargs):
+        vi_tri_anh_tam.append(duong_dan)
+        return ghi_anh(fig, duong_dan, *args, **kwargs)
+
+    monkeypatch.setattr(Figure, "savefig", theo_doi_ghi_anh)
+
+    cau_hinh = CauHinh()
+    if dpi_cau_hinh is None:
+        dpi_mong_doi = cau_hinh.phan_tich["figure_dpi"]
+        duong_dan = ve_bieu_do(bang_gia_tong_hop, ra)
+    else:
+        cau_hinh.phan_tich["figure_dpi"] = dpi_cau_hinh
+        dpi_mong_doi = dpi_cau_hinh
+        duong_dan = BoBieuDo(cau_hinh).ve(bang_gia_tong_hop, ra)
 
     assert [p.name for p in duong_dan] == TEN_TEP
     assert all(p.parent == ra for p in duong_dan)
     assert {p.name for p in ra.iterdir()} == set(TEN_TEP)
-    assert [p.name for p in tmp_path.iterdir()] == ["hinh"]
+    assert [p.name for p in ra.parent.iterdir()] == ["hinh"]
+    assert len(vi_tri_anh_tam) == 3
+    assert all(p.is_relative_to(ra) for p in vi_tri_anh_tam)
     for tep in duong_dan:
         rong, cao, dpi = doc_png(tep)
-        assert dpi == pytest.approx(200, abs=0.5)
+        assert dpi == pytest.approx(dpi_mong_doi, abs=0.5)
         assert rong > 1000 and cao > 600
     pd.testing.assert_frame_equal(bang_gia_tong_hop, truoc)
 
@@ -205,14 +225,20 @@ def test_hinh_3_xep_giam_dan_va_chu_giai_dong_gop_am(
     assert ("Ngành đóng góp âm (giảm phương sai)" in chu_giai) == (min(dong_gop) < 0)
 
 
-def test_hinh_3_hien_thong_bao_khi_phuong_sai_bang_0(tmp_path, bang_dong_gop, hinh_da_ve) -> None:
-    """Kiểm tra Hình 3 hiển thị thông báo phương sai bằng 0."""
-    bang = bang_dong_gop.assign(dong_gop_pct=np.nan, trang_thai="phuong_sai_bang_0")
+@pytest.mark.parametrize(("trang_thai", "thong_bao"), [
+    ("phuong_sai_bang_0", "Phương sai danh mục bằng 0"),
+    ("phuong_sai_khong_vuot_nguong", "không vượt ngưỡng cấu hình"),
+])
+def test_hinh_3_hien_thong_bao_khi_khong_co_ty_le(
+    tmp_path, bang_dong_gop, hinh_da_ve, trang_thai, thong_bao,
+) -> None:
+    """Kiểm tra Hình 3 phân biệt phương sai bằng 0 và dương dưới ngưỡng."""
+    bang = bang_dong_gop.assign(dong_gop_pct=np.nan, trang_thai=trang_thai)
     ve_hinh_3_dong_gop_rui_ro(bang, tmp_path / "h3.png")
     ax = hinh_da_ve[0].axes[0]
 
     assert not ax.patches
-    assert "Phương sai danh mục bằng 0" in ax.texts[0].get_text()
+    assert thong_bao in ax.texts[0].get_text()
 
 
 def test_ve_tat_ca_van_xuat_ba_png_khi_phuong_sai_bang_0(
