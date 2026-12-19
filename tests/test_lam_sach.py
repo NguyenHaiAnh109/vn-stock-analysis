@@ -120,17 +120,15 @@ def test_thong_ke_lam_sach_khop_dap_so_tinh_tay():
     ("cot", "nhan"),
     [
         ("san", [" hsx ", " hnx "]),
-        ("san", [None, "HOSE"]),
         ("san", ["KHONG_HOP_LE", "HOSE"]),
+        ("san", ["UPCOM", "HOSE"]),
         ("nganh", [" technology ", " industrials "]),
-        ("nganh", [None, "TECHNOLOGY"]),
     ],
     ids=[
         "xung_dot_san",
-        "san_thieu_va_hop_le",
         "san_ngoai_mien_va_hop_le",
+        "san_upcom_va_hose",
         "xung_dot_nganh",
-        "nganh_thieu_va_hop_le",
     ],
 )
 def test_lam_sach_trung_khoa_cung_gia_nhung_xung_dot_nhan(
@@ -153,7 +151,7 @@ def test_lam_sach_trung_khoa_cung_gia_nhung_xung_dot_nhan(
 
 
 @pytest.mark.parametrize("dao_thu_tu", [False, True], ids=["goc", "dao"])
-def test_lam_sach_trung_khoa_bo_sung_cheo_nhan_bao_loi(dao_thu_tu: bool) -> None:
+def test_lam_sach_trung_khoa_bo_sung_cheo_nhan_hop_nhat(dao_thu_tu: bool) -> None:
     du_lieu = pd.DataFrame({
         "ma": ["FPT", "FPT"],
         "ngay": ["2024-01-02", "2024-01-02"],
@@ -165,8 +163,12 @@ def test_lam_sach_trung_khoa_bo_sung_cheo_nhan_bao_loi(dao_thu_tu: bool) -> None
     if dao_thu_tu:
         du_lieu = du_lieu.iloc[::-1]
 
-    with pytest.raises(DuLieuError, match=r"FPT 2024-01-02: Mâu thuẫn cột (nganh|san)$"):
-        lam_sach(du_lieu)
+    ket_qua = lam_sach(du_lieu)
+
+    assert len(ket_qua) == 1
+    assert ket_qua.attrs["thong_ke_lam_sach"]["ban_ghi_trung"] == 1
+    assert ket_qua["san"].iloc[0] == "HOSE"
+    assert ket_qua["nganh"].iloc[0] == "TECHNOLOGY"
 
 
 @pytest.mark.parametrize("dao_thu_tu", [False, True], ids=["goc", "dao"])
@@ -174,16 +176,20 @@ def test_lam_sach_trung_khoa_bo_sung_cheo_nhan_bao_loi(dao_thu_tu: bool) -> None
     ("cot", "nhan", "nhan_giu_lai"),
     [
         ("san", [" hsx ", "HOSE"], "HOSE"),
+        ("san", [None, "HOSE"], "HOSE"),
         ("san", [None, None], None),
         ("san", ["KHONG_HOP_LE", None], None),
         ("nganh", [" technology ", "TECHNOLOGY"], "TECHNOLOGY"),
+        ("nganh", [None, "TECHNOLOGY"], "TECHNOLOGY"),
         ("nganh", [None, None], None),
     ],
     ids=[
         "san_bi_danh",
+        "san_thieu_va_hop_le",
         "san_cung_thieu",
         "san_ngoai_mien_va_thieu",
         "nganh_chuan_hoa",
+        "nganh_thieu_va_hop_le",
         "nganh_cung_thieu",
     ],
 )
