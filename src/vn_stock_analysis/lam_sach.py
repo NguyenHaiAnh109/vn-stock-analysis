@@ -83,11 +83,11 @@ class BoLamSach:
         )
         bang = bang.loc[gia_hop_le & trong_ky].dropna(subset=KHOA_PHIEN)
         self._chuan_hoa_phien(bang)
-        san_hop_le = bang["san"].isin(self._cau_hinh.du_lieu["exchanges"])
-        bang["san"] = bang["san"].where(san_hop_le)
 
         so_dong_trung = self._dem_trung_va_kiem_tra_xung_dot(bang)
         bang = bang.drop_duplicates(KHOA_PHIEN).sort_values(KHOA_PHIEN).reset_index(drop=True)
+        san_hop_le = bang["san"].isin(self._cau_hinh.du_lieu["exchanges"])
+        bang["san"] = bang["san"].where(san_hop_le)
         bang["nam"] = bang["ngay"].dt.year
         bang.attrs["thong_ke_lam_sach"] = {
             "gia_tri_thieu": gia_tri_thieu,
@@ -155,17 +155,17 @@ class BoLamSach:
 
     @staticmethod
     def _dem_trung_va_kiem_tra_xung_dot(bang: pd.DataFrame) -> int:
-        """Đếm dòng trùng sau chuẩn hóa và từ chối nhóm trùng có giá hoặc nhãn không đồng nhất."""
+        """Đếm dòng trùng, kiểm tra xung đột và hợp nhất nhãn thiếu trên nhóm trùng."""
         trung = bang.duplicated(subset=KHOA_PHIEN, keep=False)
-            
-        if not trung.any(): return 0
+        if not trung.any():
+            return 0
 
         nhom_trung = bang.loc[trung].groupby(KHOA_PHIEN)
         gia_khac_nhau = nhom_trung["gia_dong_cua_dieu_chinh"].nunique(dropna=False)
         if gia_khac_nhau.gt(1).any():
             raise DuLieuError("Khóa ma-ngay trùng với nhiều giá đóng cửa khác nhau")
 
-        so_nhan = nhom_trung[["nganh", "san"]].nunique(dropna=False)
+        so_nhan = nhom_trung[["nganh", "san"]].nunique(dropna=True)
         for cot in so_nhan:
             xung_dot = so_nhan[cot].gt(1)
             if xung_dot.any():
@@ -173,6 +173,9 @@ class BoLamSach:
                 raise DuLieuError(
                     f"Khóa ma-ngay {ma} {ngay:%Y-%m-%d}: Mâu thuẫn cột {cot}"
                 )
+
+        # Hợp nhất nhãn không thiếu duy nhất trong từng nhóm trùng để không phụ thuộc thứ tự dòng.
+        bang.loc[trung, ["nganh", "san"]] = nhom_trung[["nganh", "san"]].transform("first")
         return int(bang.duplicated(subset=KHOA_PHIEN).sum())
 
     def thong_ke(self, truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
