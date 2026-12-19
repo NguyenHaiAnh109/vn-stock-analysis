@@ -120,12 +120,21 @@ def test_thong_ke_lam_sach_khop_dap_so_tinh_tay():
     ("cot", "nhan"),
     [
         ("san", [" hsx ", " hnx "]),
+        ("san", [None, "HOSE"]),
+        ("san", ["KHONG_HOP_LE", "HOSE"]),
         ("nganh", [" technology ", " industrials "]),
+        ("nganh", [None, "TECHNOLOGY"]),
     ],
-    ids=["xung_dot_san", "xung_dot_nganh"],
+    ids=[
+        "xung_dot_san",
+        "san_thieu_va_hop_le",
+        "san_ngoai_mien_va_hop_le",
+        "xung_dot_nganh",
+        "nganh_thieu_va_hop_le",
+    ],
 )
 def test_lam_sach_trung_khoa_cung_gia_nhung_xung_dot_nhan(
-    cot: str, nhan: list[str], dao_thu_tu: bool
+    cot: str, nhan: list[str | None], dao_thu_tu: bool
 ) -> None:
     du_lieu = pd.DataFrame({
         "ma": [" fpt ", "FPT"],
@@ -143,19 +152,43 @@ def test_lam_sach_trung_khoa_cung_gia_nhung_xung_dot_nhan(
         lam_sach(du_lieu)
 
 
+@pytest.mark.parametrize("dao_thu_tu", [False, True], ids=["goc", "dao"])
+def test_lam_sach_trung_khoa_bo_sung_cheo_nhan_bao_loi(dao_thu_tu: bool) -> None:
+    du_lieu = pd.DataFrame({
+        "ma": ["FPT", "FPT"],
+        "ngay": ["2024-01-02", "2024-01-02"],
+        "san": ["HOSE", None],
+        "nganh": [None, "TECHNOLOGY"],
+        "gia_dong_cua_dieu_chinh": [100, 100],
+        "phien": [10, 10],
+    })
+    if dao_thu_tu:
+        du_lieu = du_lieu.iloc[::-1]
+
+    with pytest.raises(DuLieuError, match=r"FPT 2024-01-02: Mâu thuẫn cột (nganh|san)$"):
+        lam_sach(du_lieu)
+
+
+@pytest.mark.parametrize("dao_thu_tu", [False, True], ids=["goc", "dao"])
 @pytest.mark.parametrize(
     ("cot", "nhan", "nhan_giu_lai"),
     [
-        ("san", ["KHONG_HOP_LE", "HOSE"], None),
-        ("san", ["HOSE", "KHONG_HOP_LE"], "HOSE"),
         ("san", [" hsx ", "HOSE"], "HOSE"),
-        ("nganh", [None, "TECHNOLOGY"], None),
-        ("nganh", ["TECHNOLOGY", None], "TECHNOLOGY"),
+        ("san", [None, None], None),
+        ("san", ["KHONG_HOP_LE", None], None),
+        ("nganh", [" technology ", "TECHNOLOGY"], "TECHNOLOGY"),
+        ("nganh", [None, None], None),
     ],
-    ids=["san_sai_truoc", "san_sai_sau", "san_bi_danh", "nganh_thieu_truoc", "nganh_thieu_sau"],
+    ids=[
+        "san_bi_danh",
+        "san_cung_thieu",
+        "san_ngoai_mien_va_thieu",
+        "nganh_chuan_hoa",
+        "nganh_cung_thieu",
+    ],
 )
 def test_lam_sach_trung_khoa_khong_xung_dot_nhan(
-    cot: str, nhan: list[str | None], nhan_giu_lai: str | None
+    cot: str, nhan: list[str | None], nhan_giu_lai: str | None, dao_thu_tu: bool
 ) -> None:
     du_lieu = pd.DataFrame({
         "ma": ["FPT", "FPT"],
@@ -166,6 +199,8 @@ def test_lam_sach_trung_khoa_khong_xung_dot_nhan(
         "phien": [10, 10],
     })
     du_lieu[cot] = nhan
+    if dao_thu_tu:
+        du_lieu = du_lieu.iloc[::-1]
 
     ket_qua = lam_sach(du_lieu)
 
