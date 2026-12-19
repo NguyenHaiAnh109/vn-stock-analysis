@@ -355,7 +355,7 @@ def ve_tat_ca_bieu_do(
         b1: Bảng lợi suất và độ biến động theo ngành, sàn và năm.
         b2: Bảng so sánh hai thước đo phân hóa độ biến động theo năm.
         b3: Bảng tỷ lệ đóng góp phương sai và tỷ trọng bình quân theo ngành.
-        thu_muc_ra: Thư mục chứa ảnh PNG. Nếu là None, dùng thư mục con bieu_do
+        thu_muc_ra: Thư mục chứa ảnh PNG. Nếu là None, dùng thư mục con hinh
             trong đường dẫn results của cấu hình.
         dpi: Độ phân giải của mỗi ảnh, tính bằng điểm trên inch.
     Tra ve:
@@ -366,7 +366,7 @@ def ve_tat_ca_bieu_do(
         OSError: Không thể tạo thư mục, ghi ảnh hoặc chuyển ảnh tới thư mục đích.
     """
     if thu_muc_ra is None:
-        dich = CauHinh().duong_dan("results") / "bieu_do"
+        dich = CauHinh().duong_dan("results") / "hinh"
     else:
         dich = Path(thu_muc_ra)
     dich.mkdir(parents=True, exist_ok=True)
