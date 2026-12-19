@@ -8,8 +8,9 @@ import pandas as pd
 import pytest
 
 from src.vn_stock_analysis import cau_hinh
+from src.vn_stock_analysis.cau_hinh import CauHinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
-from src.vn_stock_analysis.nap import nap_du_lieu
+from src.vn_stock_analysis.nap import nap_du_lieu, tao_bo_nap
 
 COT_GIA = ["ma", "ngay", "san", "nganh", "gia_dong_cua_dieu_chinh", "phien"]
 
@@ -209,3 +210,21 @@ def test_nap_du_lieu_giu_nganh_va_gia_khi_thieu_lich_su(
 def test_nap_du_lieu_bao_loi_khi_so_gia_khac_so_ngay(thu_muc_mau: Path) -> None:
     with pytest.raises(DuLieuError, match="Số giá đóng cửa c không khớp số thời điểm t"):
         nap_du_lieu(thu_muc_mau / "raw_sai")
+
+
+def test_bo_nap_nap_kem_lich_tra_ve_bang_va_lich_day_du(thu_muc_mau: Path) -> None:
+    bo_nap = tao_bo_nap(CauHinh())
+    bang, lich_phien = bo_nap.nap_kem_lich(thu_muc_mau / "raw")
+
+    pd.testing.assert_frame_equal(bang, nap_du_lieu(thu_muc_mau / "raw"))
+    # Chỉ số có thêm phiên 2020-12-02 nằm giữa hai phiên có giá ACB.
+    assert lich_phien.equals(
+        pd.DatetimeIndex(["2020-12-01", "2020-12-02", "2020-12-09"])
+    )
+    assert bang["phien"].tolist() == [0, 2]
+
+
+def test_bo_nap_nap_kem_lich_tu_choi_tep_csv(thu_muc_mau: Path) -> None:
+    bo_nap = tao_bo_nap(CauHinh())
+    with pytest.raises(DuLieuError, match="thư mục raw"):
+        bo_nap.nap_kem_lich(thu_muc_mau / "gia_da_ghep.csv")

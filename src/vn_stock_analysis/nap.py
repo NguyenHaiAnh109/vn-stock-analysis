@@ -238,6 +238,39 @@ class BoNap:
         self._ho_so = ho_so
         self._cau_hinh = cau_hinh
 
+    def nap_kem_lich(self, duong_dan: Path) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
+        """Ghép dữ liệu từ thư mục raw và trả về kèm lịch phiên chung đầy đủ.
+
+        Tham so:
+            duong_dan: Đường dẫn thư mục chứa dữ liệu nguồn raw.
+
+        Tra ve:
+            Cặp (bang_gia, lich_phien), trong đó bang_gia theo lược đồ cấu hình
+            và lich_phien là DatetimeIndex gồm các ngày giao dịch duy nhất, tăng dần,
+            đã dùng để gán chỉ số cột phien (bắt đầu từ 0).
+
+        Ngoai le:
+            DuLieuError: Đường dẫn không phải thư mục, đường dẫn nguồn sai hoặc
+            tệp nguồn hay lịch sử niêm yết thiếu, không hợp lệ.
+            pandas.errors.MergeError: Bảng hồ sơ từ bộ đọc không có mã duy nhất.
+        """
+        if not duong_dan.is_dir():
+            raise DuLieuError(f"Đường dẫn nguồn phải là thư mục raw: {duong_dan}")
+
+        cot_gia = self._cau_hinh.phan_tich["price_columns"]
+        thu_muc_gia = self._thu_muc_nguon(duong_dan, "raw_stock_dir")
+        bang_gia = self._gia.nap(thu_muc_gia)
+        thu_muc_ho_so = self._thu_muc_nguon(duong_dan, "raw_profile_dir")
+        bang_ho_so = self._ho_so.nap(thu_muc_ho_so)
+
+        # Giữ cả những dòng giá chưa tìm được hồ sơ theo mã.
+        bang_da_ghep = bang_gia.merge(bang_ho_so, on="ma", how="left", validate="many_to_one")
+        self._gan_san(bang_da_ghep)
+
+        lich_phien = self._lich_phien(bang_da_ghep, duong_dan)
+        bang_da_ghep["phien"] = lich_phien.get_indexer(bang_da_ghep["ngay"])
+        return bang_da_ghep[cot_gia], lich_phien
+
     def nap(self, duong_dan: Path) -> pd.DataFrame:
         """Đọc CSV đã ghép hoặc ghép dữ liệu từ thư mục raw.
 
@@ -264,18 +297,8 @@ class BoNap:
                 raise DuLieuError(f"Tệp {duong_dan.name}: Cột san có nhãn ngoài cấu hình")
             return bang[cot_gia].assign(san=san)
 
-        thu_muc_gia = self._thu_muc_nguon(duong_dan, "raw_stock_dir")
-        bang_gia = self._gia.nap(thu_muc_gia)
-        thu_muc_ho_so = self._thu_muc_nguon(duong_dan, "raw_profile_dir")
-        bang_ho_so = self._ho_so.nap(thu_muc_ho_so)
-
-        # Giữ cả những dòng giá chưa tìm được hồ sơ theo mã.
-        bang_da_ghep = bang_gia.merge(bang_ho_so, on="ma", how="left", validate="many_to_one")
-        self._gan_san(bang_da_ghep)
-
-        lich_phien = self._lich_phien(bang_da_ghep, duong_dan)
-        bang_da_ghep["phien"] = lich_phien.get_indexer(bang_da_ghep["ngay"])
-        return bang_da_ghep[cot_gia]
+        bang, _ = self.nap_kem_lich(duong_dan)
+        return bang
 
     def _thu_muc_nguon(self, duong_dan: Path, khoa: str) -> Path:
         raw = self._cau_hinh.duong_dan("raw_dir")
