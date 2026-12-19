@@ -236,16 +236,17 @@ class BoPhanTich:
         Tham so:
             df: Bảng giá theo phiên đã làm sạch.
         Tra ve:
-            Bảng theo năm, gồm hai chênh lệch tính bằng điểm phần trăm,
-            số ngành chung đủ mẫu và trạng thái so sánh.
+            Bảng có một dòng cho mỗi năm trong cấu hình, gồm hai chênh lệch
+            tính bằng điểm phần trăm, số ngành chung đủ mẫu và trạng thái so sánh.
+            Năm không có dòng giá cũng được ghi là thiếu dữ liệu.
         Ngoai le:
             DuLieuError: Bảng giá hoặc lược đồ không hợp lệ.
         """
         ma_nam = self.theo_ma_nam(df)
         bang = self._tong_hop(ma_nam, KHOA_NGANH_SAN_NAM)
-        return self._phan_hoa(bang, sorted(ma_nam["nam"].unique()))
+        return self._phan_hoa(bang)
 
-    def _phan_hoa(self, bang: pd.DataFrame, cac_nam: list[int]) -> pd.DataFrame:
+    def _phan_hoa(self, bang: pd.DataFrame) -> pd.DataFrame:
         if len(self._cac_san) != 2:
             raise DuLieuError("So sánh phân hóa cần đúng hai sàn trong cấu hình")
         trung_vi = bang.pivot(
@@ -254,8 +255,10 @@ class BoPhanTich:
         trung_vi = trung_vi.dropna()
         theo_nam = dict(list(trung_vi.groupby(level="nam")))
 
+        nam_dau = self._cau_hinh.tu_ngay.year
+        nam_cuoi = self._cau_hinh.den_ngay.year
         ket_qua = []
-        for nam in cac_nam:
+        for nam in range(nam_dau, nam_cuoi + 1):
             nganh_chung = theo_nam.get(nam, trung_vi.iloc[:0])
             so_nganh = len(nganh_chung)
             giua_san = giua_nganh = np.nan
@@ -289,12 +292,13 @@ class BoPhanTich:
             df: Bảng giá theo phiên đã làm sạch.
         Tra ve:
             Từ điển số liệu tóm tắt cho hai vế, có thể ghi trực tiếp vào JSON.
+            Số năm thiếu dữ liệu tính cả năm có trong cấu hình nhưng vắng dòng giá.
         Ngoai le:
             DuLieuError: Bảng giá hoặc lược đồ không hợp lệ.
         """
         ma_nam = self.theo_ma_nam(df)
         bang = self._tong_hop(ma_nam, KHOA_NGANH_SAN_NAM)
-        phan_hoa = self._phan_hoa(bang, sorted(ma_nam["nam"].unique()))
+        phan_hoa = self._phan_hoa(bang)
         dem = phan_hoa["trang_thai"].value_counts()
         thieu_du_lieu = int(dem.get("thieu_du_lieu", 0))
         ket_qua = {

@@ -1,5 +1,6 @@
 """Kiểm thử nhiệm vụ 2 bằng bảng giá nhỏ tạo trong bộ nhớ."""
 
+from datetime import date
 from inspect import signature
 from math import sqrt
 
@@ -239,7 +240,8 @@ def test_nhom_theo_san_loai_ma_nam_thieu_san(
     assert pd.isna(dong["trung_vi_loi_suat_pct"])
     assert pd.isna(dong["trung_vi_bien_dong_pct"])
     assert bo_phan_tich.tong_hop(bang, ["nam"]).iloc[0]["so_ma_loi_suat"] == 8
-    assert bo_phan_tich.phan_hoa(bang).iloc[0]["trang_thai"] == "thieu_du_lieu"
+    trang_thai = bo_phan_tich.phan_hoa(bang).set_index("nam")["trang_thai"]
+    assert trang_thai.loc[2024] == "thieu_du_lieu"
     assert tra_loi_cau_hoi(bang)["so_ma_nam_khong_gan_duoc_mot_san"] == 1
     assert tra_loi_cau_hoi(bang)["so_ma_nam_gan_san_chua_xac_minh"] == 0
 
@@ -252,7 +254,7 @@ def test_phan_hoa_tinh_hai_chenh_lech_va_chi_dung_nganh_chung(
     nganh_mot_san["ma"] += "_Z"
     bang = pd.concat([bang_hai_san, nganh_mot_san], ignore_index=True)
 
-    dong = bo_phan_tich.phan_hoa(bang).iloc[0]
+    dong = bo_phan_tich.phan_hoa(bang).set_index("nam").loc[2024]
 
     he_so = sqrt(252 / 125)
     assert dong["so_nganh_chung"] == 2
@@ -269,7 +271,7 @@ def test_tra_loi_cau_hoi_dem_nam_du_du_lieu(bang_hai_san: pd.DataFrame) -> None:
     assert ket_qua["so_nam_du_du_lieu"] == 1
     assert ket_qua["so_nam_nganh_manh_hon"] == 1
     assert ket_qua["so_nam_san_manh_hon"] == 0
-    assert ket_qua["so_nam_thieu_du_lieu"] == 0
+    assert ket_qua["so_nam_thieu_du_lieu"] == 9
     assert ket_qua["so_ma_nam_gan_san_chua_xac_minh"] == 0
 
 
@@ -286,7 +288,7 @@ def test_tra_loi_cau_hoi_thieu_du_lieu_so_sanh(
     so_nganh: int,
 ) -> None:
     bang = bang_hai_san.loc[bang_hai_san[cot].eq(gia_tri)]
-    dong = bo_phan_tich.phan_hoa(bang).iloc[0]
+    dong = bo_phan_tich.phan_hoa(bang).set_index("nam").loc[2024]
     ket_qua = tra_loi_cau_hoi(bang)
 
     assert dong["so_nganh_chung"] == so_nganh
@@ -294,6 +296,32 @@ def test_tra_loi_cau_hoi_thieu_du_lieu_so_sanh(
     assert pd.isna(dong["giua_san_diem_pct"])
     assert pd.isna(dong["giua_nganh_diem_pct"])
     assert ket_qua["so_nam_du_du_lieu"] == 0
+    assert ket_qua["so_nam_thieu_du_lieu"] == 10
+
+
+def test_phan_hoa_giu_nam_khong_co_dong_gia(bang_hai_san: pd.DataFrame) -> None:
+    """Giữ năm vắng toàn bộ dữ liệu trong B2 và đếm là một năm thiếu dữ liệu."""
+    cau_hinh = CauHinh()
+    cau_hinh.tu_ngay = date(2023, 1, 1)
+    cau_hinh.den_ngay = date(2025, 12, 31)
+    lich = pd.bdate_range(cau_hinh.tu_ngay, cau_hinh.den_ngay)
+    so_phien = bang_hai_san["phien"].nunique()
+    bang = pd.concat([
+        bang_hai_san.assign(ngay=lich[lich.year == nam][:so_phien][bang_hai_san["phien"]])
+        for nam in (2023, 2025)
+    ], ignore_index=True)
+    bang["phien"] = lich.get_indexer(bang["ngay"])
+    bo_phan_tich = BoPhanTich(cau_hinh, lich_phien=lich)
+
+    b2 = bo_phan_tich.phan_hoa(bang).set_index("nam")
+    ket_qua = bo_phan_tich.tra_loi_cau_hoi(bang)
+
+    assert b2.index.tolist() == [2023, 2024, 2025]
+    assert b2.loc[2024, "so_nganh_chung"] == 0
+    assert b2.loc[2024, ["giua_san_diem_pct", "giua_nganh_diem_pct"]].isna().all()
+    assert b2.loc[2024, "trang_thai"] == "thieu_du_lieu"
+    assert ket_qua["so_nam_du_du_lieu"] == 2
+    assert ket_qua["so_nam_nganh_manh_hon"] == 2
     assert ket_qua["so_nam_thieu_du_lieu"] == 1
 
 
