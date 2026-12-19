@@ -155,14 +155,17 @@ class BoLamSach:
 
     @staticmethod
     def _dem_trung_va_kiem_tra_xung_dot(bang: pd.DataFrame) -> int:
-        """Đếm dòng trùng sau chuẩn hóa và từ chối xung đột giữa các giá trị đã biết."""
+        """Đếm dòng trùng sau chuẩn hóa và từ chối nhóm trùng có giá hoặc nhãn không đồng nhất."""
         trung = bang.duplicated(subset=KHOA_PHIEN, keep=False)
+            
+        if not trung.any(): return 0
+
         nhom_trung = bang.loc[trung].groupby(KHOA_PHIEN)
-        gia_khac_nhau = nhom_trung["gia_dong_cua_dieu_chinh"].nunique()
+        gia_khac_nhau = nhom_trung["gia_dong_cua_dieu_chinh"].nunique(dropna=False)
         if gia_khac_nhau.gt(1).any():
             raise DuLieuError("Khóa ma-ngay trùng với nhiều giá đóng cửa khác nhau")
 
-        so_nhan = nhom_trung[["nganh", "san"]].nunique(dropna=True)
+        so_nhan = nhom_trung[["nganh", "san"]].nunique(dropna=False)
         for cot in so_nhan:
             xung_dot = so_nhan[cot].gt(1)
             if xung_dot.any():
