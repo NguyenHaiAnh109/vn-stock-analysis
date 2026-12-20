@@ -40,7 +40,8 @@ class BoPhanTich:
             cau_hinh: Cấu hình của đồ án.
             lich_phien: Lịch chung đầy đủ đã dùng để gán cột phien. Các ngày
                 là duy nhất, tăng dần, không có giờ hoặc múi giờ, đánh số từ 0.
-                Cần truyền khi bảng giá có thể thiếu phiên ở đầu hoặc cuối năm.
+                Nếu bảng giá có thể thiếu phiên đầu hoặc cuối năm, truyền đúng
+                lịch gốc do BoNap.nap_kem_lich() trả về trước khi lọc bảng giá.
         Ngoai le:
             DuLieuError: Khi lịch hoặc các ngưỡng tính toán không hợp lệ.
         """
@@ -76,7 +77,9 @@ class BoPhanTich:
 
         Tham so:
             df: Bảng giá có cột phien đánh số theo lịch chung. Khi không truyền
-                lich_phien, bảng giá phải còn các mốc đầu và cuối của từng năm.
+                lich_phien, bộ phân tích lấy phiên nhỏ nhất và lớn nhất còn trong
+                bảng làm mốc từng năm. Bảng phải còn hai mốc trên lịch gốc để xác
+                định đúng cửa sổ đầu và cuối năm.
         Tra ve:
             Một dòng mỗi mã-năm. Chỉ tiêu ở đơn vị phần trăm, kèm số lợi suất
             ngày hợp lệ, nhãn sàn và cờ xác minh theo lịch sử niêm yết.
@@ -176,7 +179,16 @@ class BoPhanTich:
         if bang[["ma", "ngay"]].isna().any().any() or bang.duplicated(["ma", "ngay"]).any():
             raise DuLieuError("Khóa ma-ngay phải đầy đủ và duy nhất")
 
-        phien = pd.to_numeric(bang["phien"], errors="coerce")
+        phien_goc = bang["phien"]
+        co_boolean = pd.api.types.is_bool_dtype(phien_goc) or (
+            not pd.api.types.is_numeric_dtype(phien_goc)
+            and any(isinstance(gia_tri, (bool, np.bool_)) for gia_tri in phien_goc)
+        )
+        if co_boolean:
+            raise DuLieuError(
+                "Cột phien phải chứa số thứ tự phiên nguyên không âm, không nhận boolean"
+            )
+        phien = pd.to_numeric(phien_goc, errors="coerce")
         hop_le = np.isfinite(phien) & phien.ge(0) & phien.mod(1).eq(0)
         if not hop_le.fillna(False).all():
             raise DuLieuError("Cột phien phải chứa số thứ tự phiên nguyên không âm")
@@ -340,7 +352,10 @@ def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
     """Tổng hợp lợi suất và biến động theo những cột được chỉ định.
 
     Tham so:
-        df: Bảng giá theo phiên đã làm sạch.
+        df: Bảng giá theo phiên đã làm sạch, còn phiên đầu và cuối trên lịch
+            chung của từng năm. Nếu bảng có thể thiếu các mốc đó, khởi tạo
+            BoPhanTich với lich_phien từ BoNap.nap_kem_lich() rồi gọi phương
+            thức tong_hop.
         theo: Danh sách cột nhóm lấy từ ma, nganh, san, nam.
     Tra ve:
         Trung vị và số mã hợp lệ cho mỗi chỉ tiêu của từng nhóm.
@@ -354,7 +369,10 @@ def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
     """Tóm tắt kết quả của hai vế phân tích thuộc nhiệm vụ 2.
 
     Tham so:
-        df: Bảng giá theo phiên đã làm sạch.
+        df: Bảng giá theo phiên đã làm sạch, còn phiên đầu và cuối trên lịch
+            chung của từng năm. Nếu bảng có thể thiếu các mốc đó, khởi tạo
+            BoPhanTich với lich_phien từ BoNap.nap_kem_lich() rồi gọi phương
+            thức tra_loi_cau_hoi.
     Tra ve:
         Số liệu tóm tắt có thể ghi trực tiếp vào JSON.
     Ngoai le:
