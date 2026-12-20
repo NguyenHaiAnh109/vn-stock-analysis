@@ -10,3 +10,39 @@
 2026-12-10 16:07:01,739 INFO Loại khỏi so sánh sàn: 44 mã–năm thiếu hoặc có nhiều sàn, 0 mã–năm chưa xác minh
 2026-12-10 16:07:01,748 INFO Bắt đầu bieu-do
 2026-12-10 16:07:03,712 INFO bieu-do | vào=164 dòng tổng hợp | ra=3 PNG | loại=0 bảng
+2026-12-20 21:45:17,957 INFO Bắt đầu tat-ca | cấu hình=cau_hinh.yaml
+2026-12-20 21:45:17,959 INFO Bắt đầu nap
+2026-12-20 21:45:22,433 INFO VNINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-20 21:45:22,440 INFO HNXINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-20 21:45:23,274 INFO nap | vào=262542 dòng giá | ra=262542 dòng giá | loại=0 | giữ mọi dòng giá khi ghép | lịch=2500 phiên
+2026-12-20 21:45:23,279 INFO Bắt đầu lam-sach
+2026-12-20 21:45:26,944 INFO lam-sach | vào=262542 dòng giá | ra=262542 dòng giá | loại=0 | giá không hợp lệ=0 | khóa/ngày thiếu, sai hoặc ngoài kỳ=0 | bản ghi trùng=0
+2026-12-20 21:45:26,964 INFO Bắt đầu phan-tich
+2026-12-20 21:45:29,153 INFO phan-tich | vào=262542 dòng giá | ra=163 dòng bảng | B1=143 nhóm | B2=10 năm đủ, 0 năm thiếu | B3=10 ngành, 111 mã, 2499 phiên | phiên loại do thiếu mã=0 | phương sai danh mục=0.00017337826576624619 | ngành đóng góp âm=0
+2026-12-20 21:45:29,157 INFO Bắt đầu bieu-do
+2026-12-20 21:45:30,497 INFO bieu-do | vào=163 dòng bảng | ra=3 PNG | loại=0 dòng bảng đầu vào | DPI=150 | ket_qua/hinh/h1_loi_suat_bien_dong_nganh_san.png, ket_qua/hinh/h2_phan_hoa_theo_nam.png, ket_qua/hinh/h3_dong_gop_phuong_sai_nganh.png
+2026-12-20 21:45:30,498 INFO tat-ca | thời gian=13.832 giây | seed=20262 | ket_qua/tom_tat.json
+2026-12-20 22:04:54,749 INFO Bắt đầu tat-ca | cấu hình=cau_hinh.yaml
+2026-12-20 22:04:54,749 INFO Bắt đầu nap
+2026-12-20 22:04:57,026 INFO VNINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-20 22:04:57,030 INFO HNXINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-20 22:04:57,455 INFO nap | vào=262542 dòng giá | ra=262542 dòng giá | loại=0 | giữ mọi dòng giá khi ghép | lịch=2500 phiên
+2026-12-20 22:04:57,457 INFO Bắt đầu lam-sach
+2026-12-20 22:04:59,915 INFO lam-sach | vào=262542 dòng giá | ra=262542 dòng giá | loại=0 | giá không hợp lệ=0 | khóa/ngày thiếu, sai hoặc ngoài kỳ=0 | bản ghi trùng=0
+2026-12-20 22:04:59,934 INFO Bắt đầu phan-tich
+2026-12-20 22:05:02,087 INFO phan-tich | vào=262542 dòng giá | ra=163 dòng bảng | B1=143 nhóm | B2=10 năm đủ, 0 năm thiếu | B3=10 ngành, 111 mã, 2499 phiên | phiên loại do thiếu mã=0 | phương sai danh mục=0.00017337826576624619 | ngành đóng góp âm=0
+2026-12-20 22:05:02,091 INFO Bắt đầu bieu-do
+2026-12-20 22:05:03,355 INFO bieu-do | vào=163 dòng bảng | ra=3 PNG | loại=0 dòng bảng đầu vào | DPI=150 | ket_qua/hinh/h1_loi_suat_bien_dong_nganh_san.png, ket_qua/hinh/h2_phan_hoa_theo_nam.png, ket_qua/hinh/h3_dong_gop_phuong_sai_nganh.png
+2026-12-20 22:05:03,356 INFO tat-ca | thời gian=9.100 giây | seed=20262 | ket_qua/tom_tat.json
+2026-12-20 22:05:35,470 INFO Bắt đầu tat-ca | cấu hình=cau_hinh.yaml
+2026-12-20 22:05:35,470 INFO Bắt đầu nap
+2026-12-20 22:05:37,668 INFO VNINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-20 22:05:37,672 INFO HNXINDEX.json: bỏ 1 mốc phiên trùng
+2026-12-20 22:05:38,096 INFO nap | vào=262542 dòng giá | ra=262542 dòng giá | loại=0 | giữ mọi dòng giá khi ghép | lịch=2500 phiên
+2026-12-20 22:05:38,098 INFO Bắt đầu lam-sach
+2026-12-20 22:05:40,545 INFO lam-sach | vào=262542 dòng giá | ra=262542 dòng giá | loại=0 | giá không hợp lệ=0 | khóa/ngày thiếu, sai hoặc ngoài kỳ=0 | bản ghi trùng=0
+2026-12-20 22:05:40,566 INFO Bắt đầu phan-tich
+2026-12-20 22:05:42,670 INFO phan-tich | vào=262542 dòng giá | ra=163 dòng bảng | B1=143 nhóm | B2=10 năm đủ, 0 năm thiếu | B3=10 ngành, 111 mã, 2499 phiên | phiên loại do thiếu mã=0 | phương sai danh mục=0.00017337826576624619 | ngành đóng góp âm=0
+2026-12-20 22:05:42,674 INFO Bắt đầu bieu-do
+2026-12-20 22:05:43,986 INFO bieu-do | vào=163 dòng bảng | ra=3 PNG | loại=0 dòng bảng đầu vào | DPI=150 | ket_qua/hinh/h1_loi_suat_bien_dong_nganh_san.png, ket_qua/hinh/h2_phan_hoa_theo_nam.png, ket_qua/hinh/h3_dong_gop_phuong_sai_nganh.png
+2026-12-20 22:05:43,988 INFO tat-ca | thời gian=9.045 giây | seed=20262 | ket_qua/tom_tat.json
