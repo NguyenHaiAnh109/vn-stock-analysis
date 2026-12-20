@@ -293,6 +293,8 @@ class BoPhanTich:
         Tra ve:
             Từ điển số liệu tóm tắt cho hai vế, có thể ghi trực tiếp vào JSON.
             Số năm thiếu dữ liệu tính cả năm có trong cấu hình nhưng vắng dòng giá.
+            Các số bình quân phân hóa chỉ dùng năm có đủ cả hai số đo B2. Nếu
+            không có năm đủ dữ liệu thì bỏ các khóa bình quân và chênh lệch.
         Ngoai le:
             DuLieuError: Bảng giá hoặc lược đồ không hợp lệ.
         """
@@ -311,6 +313,16 @@ class BoPhanTich:
             # Theo hợp đồng mới, nhãn sàn có giá trị đã có căn cứ lịch sử.
             "so_ma_nam_gan_san_chua_xac_minh": 0,
         }
+        du_so_do = phan_hoa[["giua_san_diem_pct", "giua_nganh_diem_pct"]].dropna()
+        if not du_so_do.empty:
+            giua_san_binh_quan = float(du_so_do["giua_san_diem_pct"].mean())
+            giua_nganh_binh_quan = float(du_so_do["giua_nganh_diem_pct"].mean())
+            ket_qua.update({
+                "giua_san_binh_quan_diem_pct": giua_san_binh_quan,
+                "giua_nganh_binh_quan_diem_pct": giua_nganh_binh_quan,
+                "san_tru_nganh_binh_quan_diem_pct": giua_san_binh_quan - giua_nganh_binh_quan,
+            })
+
         for chi_tieu in ("loi_suat", "bien_dong"):
             cot = f"trung_vi_{chi_tieu}_pct"
             du_mau = bang.dropna(subset=[cot])
