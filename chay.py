@@ -212,6 +212,40 @@ def _phan_tich(
 
 
 
+def _duong_dan_bang(thu_muc_bang: Path) -> tuple[Path, ...]:
+    """Trả đường dẫn các bảng theo thứ tự B1, B2 và B3."""
+    tep_bang = tuple(thu_muc_bang / ten for ten in (
+        "b1_nganh_san_nam.csv", "b2_phan_hoa_theo_nam.csv",
+        "b3_dong_gop_phuong_sai_nganh.csv",
+    ))
+    return tep_bang
+
+
+def _bieu_do(cau_hinh: "CauHinh", tep_bang: tuple[Path, ...], thu_muc_hinh: Path) -> None:
+    """Vẽ ba biểu đồ từ các bảng kết quả đã lưu."""
+    from src.vn_stock_analysis.bieu_do import ve_tat_ca_bieu_do
+    from src.vn_stock_analysis.lop_co_so import DuLieuError
+
+    dpi = cau_hinh.phan_tich.get("figure_dpi", 200)
+    if type(dpi) is not int or dpi < 150:
+        raise DuLieuError("analysis.figure_dpi phải là số nguyên từ 150 trở lên")
+
+    bang = [
+        _doc_csv(tep, dict.fromkeys(("nganh", "san", "trang_thai"), "string"), "phan-tich")
+        for tep in tep_bang
+    ]
+    try:
+        hinh = ve_tat_ca_bieu_do(*bang, thu_muc_ra=thu_muc_hinh, dpi=dpi)
+    except DuLieuError as loi:
+        ten_bang = ", ".join(str(tep) for tep in tep_bang)
+        raise DuLieuError(f"{ten_bang}: {loi}") from loi
+
+    logging.info(
+        "bieu-do | vào=%d dòng bảng | ra=%d PNG | loại=0 dòng bảng đầu vào | DPI=%d | %s",
+        sum(map(len, bang)), len(hinh), dpi, ", ".join(str(tep) for tep in hinh.values()),
+    )
+
+
 def main() -> int:
     """Chạy giai đoạn đã chọn và trả mã thoát cho hệ điều hành."""
     bo_tham_so = argparse.ArgumentParser(description="Phân tích cổ phiếu HOSE–HNX")
@@ -224,7 +258,7 @@ def main() -> int:
     tham_so = bo_tham_so.parse_args()
 
     giai_doan = tham_so.giai_doan
-    if giai_doan not in ("nap", "lam-sach", "phan-tich"):
+    if giai_doan not in ("nap", "lam-sach", "phan-tich", "bieu-do"):
         print(f"[loi] {giai_doan}: Giai đoạn chưa triển khai.", file=sys.stderr)
         return 1
 
@@ -252,6 +286,15 @@ def main() -> int:
         tep_nhat_ky = cau_hinh.duong_dan("results") / "nhat_ky.log"
         if giai_doan == "nap":
             dich = (tep_gia, tep_lich, tep_nhat_ky)
+        elif giai_doan == "bieu-do":
+            tep_bang = _duong_dan_bang(tep_nhat_ky.parent / "bang")
+            thu_muc_hinh = tep_nhat_ky.parent / "hinh"
+            dich = (
+                tep_nhat_ky,
+                thu_muc_hinh / "h1_loi_suat_bien_dong_nganh_san.png",
+                thu_muc_hinh / "h2_phan_hoa_theo_nam.png",
+                thu_muc_hinh / "h3_dong_gop_phuong_sai_nganh.png",
+            )
         else:
             tep_sach = cau_hinh.duong_dan("processed") / "gia_sach_theo_phien.csv"
             tep_thong_ke = thu_muc_trung_gian / "thong_ke_lam_sach.json"
@@ -259,10 +302,7 @@ def main() -> int:
                 dich = (tep_sach, tep_thong_ke, tep_nhat_ky)
             else:
                 thu_muc_bang = tep_nhat_ky.parent / "bang"
-                tep_bang = tuple(thu_muc_bang / ten for ten in (
-                    "b1_nganh_san_nam.csv", "b2_phan_hoa_theo_nam.csv",
-                    "b3_dong_gop_phuong_sai_nganh.csv",
-                ))
+                tep_bang = _duong_dan_bang(thu_muc_bang)
                 tep_tom_tat = thu_muc_trung_gian / "tom_tat_phan_tich.json"
                 dich = (*tep_bang, tep_tom_tat, tep_nhat_ky)
         for tep in dich:
@@ -287,6 +327,11 @@ def main() -> int:
         if giai_doan == "phan-tich":
             _phan_tich(cau_hinh, tep_sach, tep_lich, tep_thong_ke, tep_bang, tep_tom_tat)
             print("[xong] phan-tich")
+            return 0
+
+        if giai_doan == "bieu-do":
+            _bieu_do(cau_hinh, tep_bang, thu_muc_hinh)
+            print("[xong] bieu-do")
             return 0
 
         bang_gia, lich_phien = tao_bo_nap(cau_hinh).nap_kem_lich(raw)
