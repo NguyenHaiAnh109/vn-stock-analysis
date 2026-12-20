@@ -177,8 +177,12 @@ paths:
   results: "ket_qua"
 
 analysis:
-  group: ""
-  members: []
+  group: "12"
+  members:
+    - "24110121"
+    - "24110161"
+    - "24110166"
+    - "24110179"
   question: >-
     Trong giai đoạn 2016-2025, tỷ suất sinh lời và độ biến động giá cổ phiếu khác nhau
     như thế nào giữa các nhóm ngành trên sàn HOSE và HNX; trong đó độ biến động phân hóa
