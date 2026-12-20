@@ -353,6 +353,25 @@ def test_theo_ma_nam_bao_loi_thieu_cot_phien(bang_hai_san: pd.DataFrame) -> None
         bo_pt.theo_ma_nam(bang_hai_san.drop(columns="phien"))
 
 
+@pytest.mark.parametrize(
+    "phien",
+    [
+        pd.Series([False, True]),
+        pd.Series([False, True], dtype="boolean"),
+        pd.Series([0, True], dtype=object),
+        pd.Series([0, np.bool_(True)], dtype=object),
+    ],
+    ids=["bool", "nullable-boolean", "mixed-python-bool", "mixed-numpy-bool"],
+)
+def test_theo_ma_nam_tu_choi_phien_boolean(
+    bo_phan_tich: BoPhanTich, phien: pd.Series,
+) -> None:
+    """Từ chối cả cột boolean và giá trị boolean xen lẫn số nguyên."""
+    bang = tao_bang_gia("AAA", "HOSE", "X", [100, 105]).assign(phien=phien)
+    with pytest.raises(DuLieuError, match="phien.*boolean"):
+        bo_phan_tich.theo_ma_nam(bang)
+
+
 def test_tra_loi_cau_hoi_bao_loi_khi_toan_bo_gia_bi_thieu(
     bang_hai_san: pd.DataFrame,
 ) -> None:
