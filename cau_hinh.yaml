@@ -177,8 +177,8 @@ paths:
   results: "ket_qua"
 
 analysis:
-  group: ""
-  members: []
+  group: "Nhóm 12"
+  members: ["Nguyễn Hải Anh", "Huỳnh Thế Khải", "Đặng Thanh Hòa", "Nguyễn Quang Hùng"]
   question: >-
     Trong giai đoạn 2016-2025, tỷ suất sinh lời và độ biến động giá cổ phiếu khác nhau
     như thế nào giữa các nhóm ngành trên sàn HOSE và HNX; trong đó độ biến động phân hóa
