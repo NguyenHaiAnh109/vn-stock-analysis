@@ -42,6 +42,8 @@ class BoPhanTich:
                 là duy nhất, tăng dần, không có giờ hoặc múi giờ, đánh số từ 0.
                 Nếu bảng giá có thể thiếu phiên đầu hoặc cuối năm, truyền đúng
                 lịch gốc do BoNap.nap_kem_lich() trả về trước khi lọc bảng giá.
+        Tra ve:
+            None.
         Ngoai le:
             DuLieuError: Khi lịch hoặc các ngưỡng tính toán không hợp lệ.
         """
