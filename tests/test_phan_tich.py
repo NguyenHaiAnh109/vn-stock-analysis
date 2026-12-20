@@ -12,6 +12,7 @@ from src.vn_stock_analysis.cau_hinh import CauHinh
 from src.vn_stock_analysis.lop_co_so import DuLieuError
 from src.vn_stock_analysis.phan_tich import (
     BoPhanTich,
+    GIA,
     tong_hop,
     tra_loi_cau_hoi,
 )
@@ -297,6 +298,9 @@ def test_tra_loi_cau_hoi_thieu_du_lieu_so_sanh(
     assert pd.isna(dong["giua_nganh_diem_pct"])
     assert ket_qua["so_nam_du_du_lieu"] == 0
     assert ket_qua["so_nam_thieu_du_lieu"] == 10
+    assert "giua_san_binh_quan_diem_pct" not in ket_qua
+    assert "giua_nganh_binh_quan_diem_pct" not in ket_qua
+    assert "san_tru_nganh_binh_quan_diem_pct" not in ket_qua
 
 
 def test_phan_hoa_giu_nam_khong_co_dong_gia(bang_hai_san: pd.DataFrame) -> None:
@@ -310,6 +314,8 @@ def test_phan_hoa_giu_nam_khong_co_dong_gia(bang_hai_san: pd.DataFrame) -> None:
         bang_hai_san.assign(ngay=lich[lich.year == nam][:so_phien][bang_hai_san["phien"]])
         for nam in (2023, 2025)
     ], ignore_index=True)
+    nam_2025 = bang["ngay"].dt.year.eq(2025)
+    bang.loc[nam_2025, GIA] = 100 + (bang.loc[nam_2025, GIA] - 100) * 2
     bang["phien"] = lich.get_indexer(bang["ngay"])
     bo_phan_tich = BoPhanTich(cau_hinh, lich_phien=lich)
 
@@ -323,6 +329,11 @@ def test_phan_hoa_giu_nam_khong_co_dong_gia(bang_hai_san: pd.DataFrame) -> None:
     assert ket_qua["so_nam_du_du_lieu"] == 2
     assert ket_qua["so_nam_nganh_manh_hon"] == 2
     assert ket_qua["so_nam_thieu_du_lieu"] == 1
+    # Năm 2025 có các mức phân hóa gấp đôi 2023, năm 2024 vắng dữ liệu.
+    he_so = sqrt(252 / 125)
+    assert ket_qua["giua_san_binh_quan_diem_pct"] == pytest.approx(9 * he_so)
+    assert ket_qua["giua_nganh_binh_quan_diem_pct"] == pytest.approx(51 * he_so)
+    assert ket_qua["san_tru_nganh_binh_quan_diem_pct"] == pytest.approx(-42 * he_so)
 
 
 def test_tong_hop_bao_loi_bang_rong(bang_hai_san: pd.DataFrame) -> None:
