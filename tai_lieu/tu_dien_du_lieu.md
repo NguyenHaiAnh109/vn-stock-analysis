@@ -16,8 +16,7 @@ Dữ liệu đi qua 4 chặng tuần tự, đảm bảo **dữ liệu gốc (`da
             │
             ▼
 [3. Dữ liệu sạch] — data/processed/
-    ├── gia_sach_theo_phien.csv
-    └── (loi_suat_theo_phien.csv)
+    └── gia_sach_theo_phien.csv
             │
             ▼
 [4. Kết quả đầu ra] — ket_qua/
@@ -59,7 +58,7 @@ Chuẩn ISO `YYYY-MM-DD` (ví dụ: `2021-12-31`), đã bỏ múi giờ để đ
 
 Dùng **giá đóng cửa đã điều chỉnh** (`gia_dong_cua_dieu_chinh`) từ SSI, đơn vị **nghìn đồng (1.000 VNĐ)**.
 
-- *Vì sao phải dùng giá điều chỉnh?* Khi doanh nghiệp trả cổ tức tiền mặt, thưởng cổ phiếu hoặc chia tách, giá thị trường tự động giảm kỹ thuật. Giá điều chỉnh đã quy đổi lại lịch sử để phản ánh đúng tỷ suất sinh lời thực tế của nhà đầu tư, tránh tạo ra các cú sụt giá giả tạo.
+- *Vì sao phải dùng giá điều chỉnh?* Khi doanh nghiệp trả cổ tức tiền mặt, thưởng cổ phiếu hoặc chia tách, giá thị trường tự động giảm kỹ thuật. Giá điều chỉnh đã quy đổi lại lịch sử để loại bỏ các cú sụt giá kỹ thuật khi tính biến động giá/lợi suất từ chuỗi giá đang dùng.
 
 ### 2.4. Quy ước sàn giao dịch (`san`)
 
