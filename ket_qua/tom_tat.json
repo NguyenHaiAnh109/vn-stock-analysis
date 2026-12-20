@@ -1,41 +1,51 @@
 {
-  "nhom": "",
-  "thanh_vien": [],
+  "nhom": "12",
+  "thanh_vien": [
+    "24110121",
+    "24110161",
+    "24110166",
+    "24110179"
+  ],
   "cau_hoi": "Trong giai đoạn 2016-2025, tỷ suất sinh lời và độ biến động giá cổ phiếu khác nhau như thế nào giữa các nhóm ngành trên sàn HOSE và HNX; trong đó độ biến động phân hóa mạnh hơn theo biên độ sàn giao dịch hay đặc thù ngành, và nhóm ngành nào kéo rủi ro biến động toàn thị trường lên cao nhất?",
   "nguon_du_lieu": [
     {
-      "ten": "Giá cổ phiếu SSI",
+      "ten": "Bộ tệp giá cổ phiếu",
       "loai": "json",
       "duong_dan": "data/raw/source_a_stock_price"
     },
     {
-      "ten": "Hồ sơ doanh nghiệp VNDIRECT",
+      "ten": "Hồ sơ doanh nghiệp",
       "loai": "json",
       "duong_dan": "data/raw/source_b_company_profile/stocks_finfo_raw.json"
     },
     {
-      "ten": "Phân ngành ICB VNDIRECT",
+      "ten": "Phân ngành doanh nghiệp",
       "loai": "json",
       "duong_dan": "data/raw/source_b_company_profile/industry_classification_raw.json"
-    },
-    {
-      "ten": "Chuỗi chỉ số SSI",
-      "loai": "json",
-      "duong_dan": "data/raw/source_c_market_index"
     },
     {
       "ten": "Lịch sử niêm yết",
       "loai": "csv",
       "duong_dan": "data/external/lich_su_niem_yet.csv"
+    },
+    {
+      "ten": "Lịch từ chỉ số VNINDEX",
+      "loai": "json",
+      "duong_dan": "data/raw/source_c_market_index/VNINDEX.json"
+    },
+    {
+      "ten": "Lịch từ chỉ số HNXINDEX",
+      "loai": "json",
+      "duong_dan": "data/raw/source_c_market_index/HNXINDEX.json"
     }
   ],
   "so_dong_tho": 262542,
   "so_dong_sach": 262542,
   "thong_ke_lam_sach": {
-    "gia_tri_thieu": 7928,
+    "gia_tri_thieu": 5438,
     "ban_ghi_trung": 0,
     "kieu_sai": 0,
-    "danh_muc_chuan_hoa": 260052
+    "danh_muc_chuan_hoa": 262542
   },
   "ket_qua": {
     "so_nam_du_du_lieu": 10,
@@ -45,6 +55,9 @@
     "so_nam_thieu_du_lieu": 0,
     "so_ma_nam_khong_gan_duoc_mot_san": 44,
     "so_ma_nam_gan_san_chua_xac_minh": 0,
+    "giua_san_binh_quan_diem_pct": 7.757158840994435,
+    "giua_nganh_binh_quan_diem_pct": 5.780944822178339,
+    "san_tru_nganh_binh_quan_diem_pct": 1.9762140188160968,
     "loi_suat_cao_nhat_nhom": "FINANCIALS / HNX / 2021",
     "loi_suat_cao_nhat_pct": 169.57605985037407,
     "loi_suat_cao_nhat_so_ma": 7,
@@ -56,7 +69,7 @@
     "so_nganh_dong_gop_am": 0,
     "tong_dong_gop_pct": 99.99999999999999,
     "nganh_dong_gop_cao_nhat": "FINANCIALS",
-    "dong_gop_cao_nhat_pct": 39.45336488801372,
+    "dong_gop_cao_nhat_pct": 39.45336488801371,
     "ty_trong_binh_quan_nganh_dau_pct": 35.24392825692008
   },
   "hinh": [
@@ -71,5 +84,5 @@
   ],
   "seed": 20262,
   "phien_ban_python": "3.14.7",
-  "thoi_gian_chay_giay": 9.609
+  "thoi_gian_chay_giay": 9.044121451000137
 }
