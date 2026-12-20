@@ -29,28 +29,10 @@ def _lam_sach(
     cau_hinh: "CauHinh", tep_gia: Path, tep_lich: Path, tep_sach: Path, tep_thong_ke: Path,
 ) -> None:
     """Làm sạch bảng trung gian và kiểm tra ordinal theo lịch đã nạp."""
-    import pandas as pd
-
     from src.vn_stock_analysis.lam_sach import BoLamSach
     from src.vn_stock_analysis.lop_co_so import DuLieuError
 
-    bang_lich = _doc_csv(tep_lich, {"phien": "string", "ngay": "string"})
-    if bang_lich.empty or bang_lich.columns.tolist() != ["phien", "ngay"]:
-        raise DuLieuError(f"{tep_lich}: Lịch phải có dữ liệu và đúng hai cột phien, ngay")
-    if bang_lich["phien"].isna().any() or bang_lich["phien"].tolist() != [
-        str(phien) for phien in range(len(bang_lich))
-    ]:
-        raise DuLieuError(f"{tep_lich}: Cột phien phải là dãy số nguyên liên tục từ 0")
-
-    ngay = bang_lich["ngay"]
-    lich = pd.DatetimeIndex(pd.to_datetime(ngay, format="%Y-%m-%d", errors="coerce"))
-    if (
-        not ngay.str.fullmatch(r"\d{4}-\d{2}-\d{2}", na=False).all()
-        or lich.hasnans
-        or not lich.is_unique
-        or not lich.is_monotonic_increasing
-    ):
-        raise DuLieuError(f"{tep_lich}: Cột ngay phải có ngày ISO hợp lệ, duy nhất và tăng dần")
+    lich = _doc_lich(tep_lich)
 
     truoc = _doc_csv(tep_gia, dict.fromkeys(("ma", "ngay", "san", "nganh", "phien"), "string"))
     try:
@@ -58,14 +40,7 @@ def _lam_sach(
     except DuLieuError as loi:
         raise DuLieuError(f"{tep_gia}: {loi}") from loi
 
-    phien_lich = lich.get_indexer(sau["ngay"])
-    sai = (phien_lich < 0) | (phien_lich != sau["phien"].to_numpy())
-    if sai.any():
-        dong = sau.loc[sai, ["ma", "ngay", "phien"]].iloc[0]
-        raise DuLieuError(
-            f"{tep_gia}: Cột ngay, phien của mã {dong.ma} ngày {dong.ngay:%Y-%m-%d} "
-            f"(phien={dong.phien}) không khớp {tep_lich.name}"
-        )
+    _kiem_tra_phien(sau, lich, tep_gia, tep_lich)
 
     dem = sau.attrs["thong_ke_lam_sach"]
     thong_ke = {
@@ -95,14 +70,16 @@ def _lam_sach(
     )
 
 
-def _doc_csv(tep: Path, kieu: dict[str, str]) -> "pd.DataFrame":
+def _doc_csv(
+    tep: Path, kieu: dict[str, str], giai_doan_truoc: str = "nap",
+) -> "pd.DataFrame":
     """Đọc CSV, giữ nguyên token danh mục và phiên để kiểm tra."""
     import pandas as pd
 
     from src.vn_stock_analysis.lop_co_so import DuLieuError
 
     if not tep.is_file():
-        raise DuLieuError(f"Thiếu tệp {tep}. Hãy chạy --giai-doan nap trước.")
+        raise DuLieuError(f"Thiếu tệp {tep}. Hãy chạy --giai-doan {giai_doan_truoc} trước.")
     try:
         bang = pd.read_csv(tep, dtype=kieu, keep_default_na=False, na_values=[""])
     except (OSError, ValueError) as loi:
@@ -110,6 +87,129 @@ def _doc_csv(tep: Path, kieu: dict[str, str]) -> "pd.DataFrame":
     if not isinstance(bang.index, pd.RangeIndex):
         raise DuLieuError(f"{tep}: Số trường trong dòng không khớp với tiêu đề cột")
     return bang
+
+
+def _doc_lich(tep_lich: Path) -> "pd.DatetimeIndex":
+    """Đọc và kiểm tra toàn bộ lịch phiên gốc."""
+    import pandas as pd
+
+    from src.vn_stock_analysis.lop_co_so import DuLieuError
+
+    bang_lich = _doc_csv(tep_lich, {"phien": "string", "ngay": "string"})
+    if bang_lich.empty or bang_lich.columns.tolist() != ["phien", "ngay"]:
+        raise DuLieuError(f"{tep_lich}: Lịch phải có dữ liệu và đúng hai cột phien, ngay")
+    if bang_lich["phien"].isna().any() or bang_lich["phien"].tolist() != [
+        str(phien) for phien in range(len(bang_lich))
+    ]:
+        raise DuLieuError(f"{tep_lich}: Cột phien phải là dãy số nguyên liên tục từ 0")
+
+    ngay = bang_lich["ngay"]
+    lich = pd.DatetimeIndex(pd.to_datetime(ngay, format="%Y-%m-%d", errors="coerce"))
+    if (
+        not ngay.str.fullmatch(r"\d{4}-\d{2}-\d{2}", na=False).all()
+        or lich.hasnans
+        or not lich.is_unique
+        or not lich.is_monotonic_increasing
+    ):
+        raise DuLieuError(f"{tep_lich}: Cột ngay phải có ngày ISO hợp lệ, duy nhất và tăng dần")
+    return lich
+
+
+def _kiem_tra_phien(
+    bang: "pd.DataFrame", lich: "pd.DatetimeIndex", tep_bang: Path, tep_lich: Path,
+) -> None:
+    """Đối chiếu ngày–phiên trên các dòng giá được dùng."""
+    from src.vn_stock_analysis.lop_co_so import DuLieuError
+
+    phien_lich = lich.get_indexer(bang["ngay"])
+    sai = (phien_lich < 0) | (phien_lich != bang["phien"].to_numpy())
+    if sai.any():
+        dong = bang.loc[sai, ["ma", "ngay", "phien"]].iloc[0]
+        raise DuLieuError(
+            f"{tep_bang}: Cột ngay, phien của mã {dong.ma} ngày {dong.ngay:%Y-%m-%d} "
+            f"(phien={dong.phien}) không khớp {tep_lich.name}"
+        )
+
+
+def _phan_tich(
+    cau_hinh: "CauHinh", tep_sach: Path, tep_lich: Path, tep_thong_ke: Path,
+    tep_bang: tuple[Path, ...], tep_tom_tat: Path,
+) -> None:
+    """Tính ba bảng từ dữ liệu sạch và tóm tắt trước khi ghi CSV."""
+    import pandas as pd
+
+    from src.vn_stock_analysis.lop_co_so import DuLieuError, kiem_tra_cot
+    from src.vn_stock_analysis.phan_tich import KHOA_NGANH_SAN_NAM, BoPhanTich, BoRuiRo
+
+    lich = _doc_lich(tep_lich)
+    df = _doc_csv(
+        tep_sach, {**dict.fromkeys(("ma", "ngay", "san", "nganh"), "string"), "phien": "int64"},
+        "lam-sach",
+    )
+    try:
+        kiem_tra_cot(df, {"ma", "ngay", "san", "nganh", "phien", "nam", "gia_dong_cua_dieu_chinh"})
+    except DuLieuError as loi:
+        raise DuLieuError(f"{tep_sach}: {loi}") from loi
+
+    ngay = df["ngay"]
+    df["ngay"] = pd.to_datetime(ngay, format="%Y-%m-%d", errors="coerce")
+    if df["ngay"].isna().any() or not ngay.str.fullmatch(r"\d{4}-\d{2}-\d{2}", na=False).all():
+        raise DuLieuError(f"{tep_sach}: Cột ngay phải chứa ngày ISO hợp lệ")
+    _kiem_tra_phien(df, lich, tep_sach, tep_lich)
+
+    if not tep_thong_ke.is_file():
+        raise DuLieuError(f"Thiếu tệp {tep_thong_ke}. Hãy chạy --giai-doan lam-sach trước.")
+    try:
+        thong_ke = json.loads(tep_thong_ke.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as loi:
+        raise DuLieuError(f"{tep_thong_ke}: {loi}") from loi
+    so_dong = thong_ke.get("so_dong_sach") if isinstance(thong_ke, dict) else None
+    if type(so_dong) is not int or so_dong < 0:
+        raise DuLieuError(f"{tep_thong_ke}: so_dong_sach phải là số nguyên không âm")
+    if so_dong != len(df):
+        raise DuLieuError(
+            f"{tep_sach}: Có {len(df)} dòng, không khớp so_dong_sach={so_dong} "
+            f"trong {tep_thong_ke.name}"
+        )
+
+    try:
+        bo_phan_tich = BoPhanTich(cau_hinh, lich_phien=lich)
+        b1 = bo_phan_tich.tong_hop(df, KHOA_NGANH_SAN_NAM)
+        b2 = bo_phan_tich.phan_hoa(df)
+        b3 = BoRuiRo(cau_hinh).tinh_theo_san_xac_minh(df)
+        tom_tat = bo_phan_tich.tra_loi_cau_hoi(df) | BoRuiRo.tom_tat(b3)
+    except DuLieuError as loi:
+        raise DuLieuError(f"{tep_sach}: {loi}") from loi
+
+    try:
+        noi_dung = json.dumps(tom_tat, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    except (TypeError, ValueError) as loi:
+        raise DuLieuError(f"{tep_tom_tat}: {loi}") from loi
+
+    thu_muc_bang = tep_bang[0].parent
+    thu_muc_bang.mkdir(parents=True, exist_ok=True)
+    with (
+        TemporaryDirectory(dir=thu_muc_bang) as tam_bang,
+        TemporaryDirectory(dir=tep_tom_tat.parent) as tam_tom_tat,
+    ):
+        for bang, tep in zip((b1, b2, b3), tep_bang, strict=True):
+            bang.to_csv(Path(tam_bang) / tep.name, index=False, encoding="utf-8")
+        json_tam = Path(tam_tom_tat) / tep_tom_tat.name
+        json_tam.write_text(noi_dung, encoding="utf-8")
+        for tep in tep_bang:
+            (Path(tam_bang) / tep.name).replace(tep)
+        json_tam.replace(tep_tom_tat)
+
+    logging.info(
+        "phan-tich | vào=%d dòng giá | B1=%d nhóm | B2=%d năm đủ, %d năm thiếu | "
+        "B3=%d ngành, %d mã, %d phiên | phiên loại do thiếu mã=%d | "
+        "phương sai danh mục=%.17g | ngành đóng góp âm=%d",
+        len(df), len(b1), tom_tat["so_nam_du_du_lieu"], tom_tat["so_nam_thieu_du_lieu"],
+        len(b3), b3.attrs["so_ma_danh_muc"], b3.attrs["so_phien"],
+        b3.attrs["so_phien_bi_loai_thieu_ma"], b3.attrs["phuong_sai_danh_muc"],
+        tom_tat["so_nganh_dong_gop_am"],
+    )
+
 
 
 def main() -> int:
@@ -124,7 +224,7 @@ def main() -> int:
     tham_so = bo_tham_so.parse_args()
 
     giai_doan = tham_so.giai_doan
-    if giai_doan not in ("nap", "lam-sach"):
+    if giai_doan not in ("nap", "lam-sach", "phan-tich"):
         print(f"[loi] {giai_doan}: Giai đoạn chưa triển khai.", file=sys.stderr)
         return 1
 
@@ -155,7 +255,16 @@ def main() -> int:
         else:
             tep_sach = cau_hinh.duong_dan("processed") / "gia_sach_theo_phien.csv"
             tep_thong_ke = thu_muc_trung_gian / "thong_ke_lam_sach.json"
-            dich = (tep_sach, tep_thong_ke, tep_nhat_ky)
+            if giai_doan == "lam-sach":
+                dich = (tep_sach, tep_thong_ke, tep_nhat_ky)
+            else:
+                thu_muc_bang = tep_nhat_ky.parent / "bang"
+                tep_bang = tuple(thu_muc_bang / ten for ten in (
+                    "b1_nganh_san_nam.csv", "b2_phan_hoa_theo_nam.csv",
+                    "b3_dong_gop_phuong_sai_nganh.csv",
+                ))
+                tep_tom_tat = thu_muc_trung_gian / "tom_tat_phan_tich.json"
+                dich = (*tep_bang, tep_tom_tat, tep_nhat_ky)
         for tep in dich:
             _kiem_tra_dich(tep, goc, nguon_chi_doc)
 
@@ -173,6 +282,11 @@ def main() -> int:
         if giai_doan == "lam-sach":
             _lam_sach(cau_hinh, tep_gia, tep_lich, tep_sach, tep_thong_ke)
             print("[xong] lam-sach")
+            return 0
+
+        if giai_doan == "phan-tich":
+            _phan_tich(cau_hinh, tep_sach, tep_lich, tep_thong_ke, tep_bang, tep_tom_tat)
+            print("[xong] phan-tich")
             return 0
 
         bang_gia, lich_phien = tao_bo_nap(cau_hinh).nap_kem_lich(raw)
